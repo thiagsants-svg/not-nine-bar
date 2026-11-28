@@ -9,12 +9,13 @@
  * take the device again.
  */
 
+import { getSavedIp } from "@/lib/connection-store";
 import { AiSettingsForm } from "@/components/ai-settings-form";
 import { destinationLabel, destinationOf, keyFor, loadAiSettings, saveAiSettings, type AiSettings } from "@/lib/ai";
 import { getTdsPref, setTdsPref } from "@/lib/tds-pref";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Bluetooth, Bot, ChevronDown, Thermometer, Trash2 } from "lucide-react";
-import { getKettleIp, readKettle, setKettleIp, type KettleReading } from "@/lib/kettle";
+import { findKettle, getKettleIp, readKettle, setKettleIp, type KettleReading } from "@/lib/kettle";
 import { DifluidLink, type DifluidState } from "@/lib/difluid";
 import { bluetoothSupported, Motto80Link, type LinkState, type Motto80Reading } from "@/lib/motto80";
 
@@ -207,9 +208,22 @@ function KettleCard() {
     return () => { alive = false; clearTimeout(timer); };
   }, [watching, ip, once]);
 
+  /** Looking for the kettle on the machine's network: how many addresses were asked (null: not looking) */
+  const [searching, setSearching] = useState<number | null>(null);
+  const [searchNote, setSearchNote] = useState<string | null>(null);
+  const search = async () => {
+    const machine = getSavedIp() ?? "";
+    if (!machine) { setSearchNote("Connect the machine first: the kettle is looked for on the machine's network."); return; }
+    setSearchNote(null); setSearching(0);
+    const found = await findKettle(machine, (n) => setSearching(n));
+    setSearching(null);
+    if (found) { setIp(found); setKettleIp(found); setSearchNote(`Found it at ${found}.`); void once(found); }
+    else setSearchNote("No kettle answered on this network. Is it plugged in and on the same Wi-Fi as the machine?");
+  };
+
   return (
     <Card title="Kettle · Fellow Stagg EKG Pro (Wi-Fi)" state={state} wifi
-      hint={ip.trim() ? `Address ${ip.trim()}: read when you open it` : "No address yet"}>
+      hint={ip.trim() ? `Address ${ip.trim()}: read when you open it` : "No address yet: Find on Wi-Fi looks for it"}>
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-sm">Kettle address on your Wi-Fi
           <input className="w-48 rounded-md border border-[var(--ink)]/25 bg-transparent px-3 py-2" inputMode="url" autoCapitalize="off" autoCorrect="off" placeholder="192.168.1.20"
@@ -217,7 +231,11 @@ function KettleCard() {
         </label>
         <button className={btn} disabled={!ip.trim()} onClick={() => { setKettleIp(ip); void once(ip); }}>Read now</button>
         <button className={btn} disabled={!ip} onClick={() => { setKettleIp(ip); setWatching((w) => !w); }}>{watching ? "Stop" : "Follow every 3 s"}</button>
+        <button className={btn} disabled={searching != null} onClick={search}>
+          {searching != null ? `Searching… ${Math.round((searching / 253) * 100)}%` : "Find on Wi-Fi"}
+        </button>
       </div>
+      {searchNote && <p className="mt-2 text-sm">{searchNote}</p>}
       <p className="mt-3 text-sm">
         {reading ? <>Water <b>{reading.temp != null ? `${reading.temp}°` : "— (off the base?)"}</b>{reading.target != null ? ` · set to ${reading.target}°` : ""}{reading.state ? ` · ${reading.state}` : ""}</> : "No reading yet."}
       </p>

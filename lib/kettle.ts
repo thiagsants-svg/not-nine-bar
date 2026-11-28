@@ -93,3 +93,27 @@ export async function readKettle(ip: string, log: (line: string) => void = () =>
   }
   throw new Error("No temperature from the kettle (see the log)");
 }
+
+/**
+ * Looks for the kettle on the machine's network: asks GET /temp (read only) of
+ * each address of the same /24, a few at a time, and returns the first that
+ * answers like the kettle. `progress` gets how many were asked of the 254.
+ */
+export async function findKettle(machineIp: string, progress: (done: number) => void = () => {}): Promise<string | null> {
+  const m = /^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/.exec(machineIp.trim());
+  if (!m || !validKettleHost(machineIp)) return null;
+  const hosts = Array.from({ length: 254 }, (_, i) => `${m[1]}.${i + 1}`).filter((h) => h !== machineIp.trim());
+  let next = 0, done = 0, found: string | null = null;
+  const worker = async () => {
+    while (!found && next < hosts.length) {
+      const host = hosts[next++];
+      try {
+        const res = await fetch(`http://${host}/temp`, localNetworkRequestInit({ method: "GET", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", signal: AbortSignal.timeout(1500) }));
+        if (res.ok && parseTempJson(await res.text())) found ??= host;
+      } catch { /* nothing there */ }
+      progress(++done);
+    }
+  };
+  await Promise.all(Array.from({ length: 24 }, worker));
+  return found;
+}
