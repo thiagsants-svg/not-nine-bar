@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  askAi, clearKeyFor, destinationLabel, destinationOf, keyFor, loadAiSettings, originOf, saveAiSettings, saveKeyFor,
+  askAi, clearKeyFor, testAi, destinationLabel, destinationOf, keyFor, loadAiSettings, originOf, saveAiSettings, saveKeyFor,
   type AiSettings, type Destination,
 } from "../ai";
 
@@ -121,5 +121,16 @@ describe("custom server: keys per destination", () => {
     await expect(askAi({ ...A, custom: { ...A.custom!, baseUrl: "a.example" } }, "S", "U")).rejects.toThrow(/base URL/);
     await expect(askAi({ ...A, custom: { ...A.custom!, model: " " } }, "S", "U")).rejects.toThrow(/model ID/);
     expect(sent).toHaveLength(0);
+  });
+
+  it("the connection test goes where a review would, with its key, asking for a few tokens", async () => {
+    saveKeyFor(dest(CLAUDE), "sk-ant-official");
+    saveKeyFor(dest(A), "key-A");
+    expect(await testAi(A)).toBe("ok");
+    await testAi(B);
+    expect(sent[0].url).toBe("https://a.example:8443/v1/messages");
+    expect(authOf(sent[0].headers)).toBe("key-A");
+    expect(sent[0].body.max_tokens).toBe(16);
+    expect(authOf(sent[1].headers)).toBeNull();
   });
 });

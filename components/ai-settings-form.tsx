@@ -8,9 +8,10 @@
  * the review panel of a shot.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import {
-  clearKeyFor, destinationLabel, destinationOf, keyFor, keyLooksWrong, PREP_OPTIONS, PROTOCOLS, PROVIDERS, saveKeyFor,
+  clearKeyFor, destinationLabel, destinationOf, keyFor, keyLooksWrong, PREP_OPTIONS, PROTOCOLS, PROVIDERS, saveKeyFor, testAi,
   type AiSettings, type Protocol, type Provider,
 } from "@/lib/ai";
 
@@ -23,7 +24,22 @@ export function AiSettingsForm({ settings, onChange, onKeys }: {
   /** Bumped when a key is saved or cleared, so the key status is read again */
   const [, setKeysVersion] = useState(0);
   const [keyInput, setKeyInput] = useState("");
-  const update = onChange;
+  /** The pasted key shown for a moment (to check the paste), hidden again by itself */
+  const [showKey, setShowKey] = useState(false);
+  useEffect(() => {
+    if (!showKey) return;
+    const id = setTimeout(() => setShowKey(false), 10_000);
+    return () => clearTimeout(id);
+  }, [showKey]);
+  /** The connection test: running, worked (what the AI said) or failed (why) */
+  const [test, setTest] = useState<{ busy: boolean; ok?: boolean; text?: string } | null>(null);
+  // Any change makes an earlier test result stale
+  const update = (next: AiSettings) => { setTest(null); onChange(next); };
+  const runTest = async () => {
+    setTest({ busy: true });
+    try { const text = await testAi(settings); setTest({ busy: false, ok: true, text }); }
+    catch (e) { setTest({ busy: false, ok: false, text: e instanceof Error ? e.message : String(e) }); }
+  };
   // The key of where a review would go: switching AI or editing the URL only picks another one
   const dest = destinationOf(settings);
   const hasKey = !!dest && !!keyFor(dest);
@@ -35,7 +51,7 @@ export function AiSettingsForm({ settings, onChange, onKeys }: {
   const info = PROVIDERS[settings.provider];
   const field = "h-11 w-full rounded-md border border-[var(--ink)]/20 bg-transparent px-3 text-base text-[var(--ink)]";
   const keyWrong = keyLooksWrong(settings.provider, keyInput);
-  const keysChanged = () => { setKeysVersion((v) => v + 1); onKeys?.(); };
+  const keysChanged = () => { setTest(null); setKeysVersion((v) => v + 1); onKeys?.(); };
 
   return (
         <div className="grid gap-3 rounded-md bg-[var(--ink)]/[0.04] p-3 sm:grid-cols-2">
@@ -76,18 +92,37 @@ export function AiSettingsForm({ settings, onChange, onKeys }: {
               Key{isCustom ? " (optional)" : ""} {hasKey ? <span className="normal-case tracking-normal text-[var(--good)]">· saved on this tablet{dest ? ` for ${destinationLabel(dest)}` : ""}</span> : null}
             </span>
             <div className="flex gap-2">
-              <input type="password" autoComplete="off" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} disabled={!dest}
-                placeholder={hasKey ? "Paste a new key to replace it" : isCustom ? "The server's key, if it asks for one" : `Paste your ${info.name} key${info.keyPrefix ? ` (${info.keyPrefix}…)` : ""}`}
-                aria-label="API key" className={`${field} min-w-0 flex-1`} />
+              <span className="relative min-w-0 flex-1">
+                <input type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} value={keyInput} onChange={(e) => setKeyInput(e.target.value)} disabled={!dest}
+                  placeholder={hasKey ? "Paste a new key to replace it" : isCustom ? "The server's key, if it asks for one" : `Paste your ${info.name} key${info.keyPrefix ? ` (${info.keyPrefix}…)` : ""}`}
+                  aria-label="API key" className={`${field} pr-12`} />
+                {/* Shows what was pasted for 10 s (a saved key is never shown) */}
+                <button type="button" onClick={() => setShowKey((v) => !v)} disabled={!keyInput}
+                  aria-label={showKey ? "Hide the pasted key" : "Show the pasted key for 10 s"} aria-pressed={showKey}
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[var(--ink)]/60 disabled:opacity-30">
+                  {showKey ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </span>
               <button type="button" disabled={!keyInput.trim() || !dest}
-                onClick={() => { if (dest) saveKeyFor(dest, keyInput); setKeyInput(""); keysChanged(); }}
+                onClick={() => { if (dest) saveKeyFor(dest, keyInput); setKeyInput(""); setShowKey(false); keysChanged(); }}
                 className="h-11 shrink-0 rounded-md bg-[var(--primary)] px-4 text-sm font-bold text-[var(--on-primary)] disabled:opacity-40">Save key</button>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
             {hasKey && dest && (
               <button type="button" onClick={() => { clearKeyFor(dest); keysChanged(); }}
-                className="h-10 w-fit rounded-md border border-[var(--ink)]/25 px-3 text-sm font-semibold">
+                className="h-10 rounded-md border border-[var(--ink)]/25 px-3 text-sm font-semibold">
                 Clear key for {destinationLabel(dest)}
               </button>
+            )}
+              <button type="button" onClick={runTest} disabled={!dest || test?.busy || (!isCustom && !hasKey) || (isCustom && !custom.model.trim())}
+                className="h-10 rounded-md border border-[var(--ink)]/25 px-3 text-sm font-semibold disabled:opacity-40">
+                {test?.busy ? "Testing…" : "Test connection"}
+              </button>
+            </div>
+            {test && !test.busy && (
+              <p className={`text-xs font-semibold ${test.ok ? "text-[var(--good)]" : "text-[var(--bad)]"}`}>
+                {test.ok ? `Works: ${dest ? destinationLabel(dest) : "the AI"} answered “${(test.text ?? "").slice(0, 40)}”.` : test.text}
+              </p>
             )}
             {!isCustom && keyWrong && <p className="text-xs font-semibold text-[var(--accent)]">That doesn&apos;t look like a {info.name} key (it should start with {info.keyPrefix}).</p>}
             <p className="text-xs text-[var(--ink)]/65">

@@ -249,7 +249,7 @@ export function readAnswer(p: Official, data: unknown): string {
 }
 
 /** Asks the chosen AI; throws a readable error (wrong key, no credit, model name…) */
-export async function askAi(s: AiSettings, system: string, user: string): Promise<string> {
+export async function askAi(s: AiSettings, system: string, user: string, maxTokens?: number): Promise<string> {
   const d = destinationOf(s);
   if (!d) throw new Error("The custom server needs a base URL starting with https:// (or http:// for one on this network).");
   const name = destinationLabel(d);
@@ -258,7 +258,7 @@ export async function askAi(s: AiSettings, system: string, user: string): Promis
   // The key of where the request goes, and no other: an official key never travels to a custom server
   const key = keyFor(d);
   if (d.kind === "official" && !key) throw new Error(`No key for ${name} yet: paste it in the AI settings.`);
-  const { url, init } = buildRequest(d, { key, model, system, user });
+  const { url, init } = buildRequest(d, { key, model, system, user, ...(maxTokens ? { maxTokens } : {}) });
   let res: Response;
   try {
     res = await fetch(url, { ...init, signal: AbortSignal.timeout(120_000) });
@@ -276,4 +276,13 @@ export async function askAi(s: AiSettings, system: string, user: string): Promis
   const text = readAnswer(formatOf(d), data);
   if (!text) throw new Error("The answer came back empty.");
   return text;
+}
+
+/**
+ * Checks the settings with a tiny request (a few tokens, a fraction of a cent):
+ * the same destination, key and model a review would use. Resolves with what
+ * the AI said, throws the same readable errors as a review.
+ */
+export async function testAi(s: AiSettings): Promise<string> {
+  return askAi(s, "You are checking a connection. Answer with one word.", "Reply with: OK", 16);
 }
