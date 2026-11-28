@@ -4,14 +4,14 @@ import { reviewPrompt, shotDigest, type ReviewShot } from "../ai-review";
 
 describe("AI providers", () => {
   it("builds each provider's request", () => {
-    const a = buildRequest("anthropic", { key: "sk-ant-x", model: "claude-sonnet-5-5", system: "S", user: "U" });
+    const a = buildRequest({ kind: "official", provider: "anthropic" }, { key: "sk-ant-x", model: "claude-sonnet-5-5", system: "S", user: "U" });
     expect(a.url).toBe("https://api.anthropic.com/v1/messages");
     const h = a.init.headers as Record<string, string>;
     expect(h["x-api-key"]).toBe("sk-ant-x");
     expect(h["anthropic-dangerous-direct-browser-access"]).toBe("true");
     expect(JSON.parse(a.init.body as string)).toMatchObject({ model: "claude-sonnet-5-5", system: "S", messages: [{ role: "user", content: "U" }] });
-    expect(buildRequest("xai", { key: "k", model: "m", system: "S", user: "U" }).url).toBe("https://api.x.ai/v1/chat/completions");
-    const g = buildRequest("gemini", { key: "k", model: "gemini-2.5-flash", system: "S", user: "U" });
+    expect(buildRequest({ kind: "official", provider: "xai" }, { key: "k", model: "m", system: "S", user: "U" }).url).toBe("https://api.x.ai/v1/chat/completions");
+    const g = buildRequest({ kind: "official", provider: "gemini" }, { key: "k", model: "gemini-2.5-flash", system: "S", user: "U" });
     expect(g.url).toContain("gemini-2.5-flash:generateContent");
     expect((g.init.headers as Record<string, string>)["x-goog-api-key"]).toBe("k");
   });

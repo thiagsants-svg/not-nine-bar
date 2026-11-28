@@ -3,15 +3,15 @@
 /**
  * The AI review of a shot, on its page: one tap asks the chosen AI (your own
  * key, from this tablet), the answer is kept with the shot. The settings sit
- * here too: which AI, its key (kept only on this tablet, never in a backup),
- * the model and the language.
+ * here too: which AI (or a custom server), its key (kept only on this tablet,
+ * never in a backup; a custom server's per origin), the model and the language.
  */
 
 import { Fragment, useState, type ReactNode } from "react";
 import { Bot, ChevronDown, Loader2, Settings } from "lucide-react";
 import {
-  askAi, getAiKey, keyLooksWrong, loadAiSettings, modelOf, PREP_OPTIONS, PROVIDERS, saveAiSettings, setAiKey,
-  type AiSettings, type Provider,
+  askAi, clearKeyFor, destinationLabel, destinationOf, keyFor, keyLooksWrong, loadAiSettings, modelOf, PREP_OPTIONS,
+  PROTOCOLS, PROVIDERS, saveAiSettings, saveKeyFor, type AiSettings, type Protocol, type Provider,
 } from "@/lib/ai";
 import { loadReview, reviewPrompt, saveReview, type ReviewShot, type SavedReview } from "@/lib/ai-review";
 import { dayYear } from "@/lib/format-date";
@@ -60,8 +60,16 @@ export function AiReviewPanel({ current, previous }: {
   const [saved, setSaved] = useState<SavedReview | null>(() => loadReview(current.shot.time));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hasKey, setHasKey] = useState(() => !!getAiKey(settings.provider));
-  const [open, setOpen] = useState(() => !getAiKey(loadAiSettings().provider));
+  /** Bumped when a key is saved or cleared, so the key status below is read again */
+  const [, setKeysVersion] = useState(0);
+  // The key of where a review would go: switching AI or editing the URL only picks another one
+  const dest = destinationOf(settings);
+  const hasKey = !!dest && !!keyFor(dest);
+  const isCustom = settings.provider === "custom";
+  const custom = settings.custom ?? { protocol: "openai" as Protocol, baseUrl: "", model: "" };
+  /** Ready to ask: an official AI with its key, or a custom server with a URL and a model (key optional) */
+  const ready = isCustom ? !!dest && !!custom.model.trim() : hasKey;
+  const [open, setOpen] = useState(() => { const d = destinationOf(loadAiSettings()); return !d || (d.kind === "official" && !keyFor(d)); });
   /** The panel itself: one line until tapped */
   const [shown, setShown] = useState(false);
   const [keyInput, setKeyInput] = useState("");
@@ -74,8 +82,8 @@ export function AiReviewPanel({ current, previous }: {
   function update(next: AiSettings) {
     setSettings(next);
     saveAiSettings(next);
-    setHasKey(!!getAiKey(next.provider));
   }
+  const setCustom = (patch: Partial<typeof custom>) => update({ ...settings, custom: { ...custom, ...patch } });
 
   async function review() {
     setBusy(true);
@@ -83,7 +91,7 @@ export function AiReviewPanel({ current, previous }: {
     try {
       const { system, user } = reviewPrompt(current, previous.slice(0, 5), settings.language, { setup: settings.setup, question });
       const text = await askAi(settings, system, user);
-      const r: SavedReview = { at: Date.now(), provider: info.name, model: modelOf(settings), text };
+      const r: SavedReview = { at: Date.now(), provider: isCustom && dest ? destinationLabel(dest) : info.name, model: modelOf(settings), text };
       saveReview(current.shot.time, r);
       setSaved(r);
     } catch (e) {
@@ -128,27 +136,50 @@ export function AiReviewPanel({ current, previous }: {
               <option value="pt-BR">Português</option>
             </select>
           </label>
+          {isCustom && <>
+            <label className="grid gap-1 text-sm">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink)]/70">Protocol</span>
+              <select value={custom.protocol} onChange={(e) => setCustom({ protocol: e.target.value as Protocol })} className={field}>
+                {(Object.keys(PROTOCOLS) as Protocol[]).map((p) => <option key={p} value={p}>{PROTOCOLS[p]}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink)]/70">Model ID</span>
+              <input value={custom.model} onChange={(e) => setCustom({ model: e.target.value })} placeholder="e.g. llama-3.3-70b" className={field} />
+            </label>
+            <label className="grid gap-1 text-sm sm:col-span-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink)]/70">Base URL</span>
+              <input value={custom.baseUrl} onChange={(e) => setCustom({ baseUrl: e.target.value })} inputMode="url" autoComplete="off"
+                placeholder={custom.protocol === "openai" ? "e.g. https://my-server.example/v1 (…/chat/completions is added)" : "e.g. https://my-server.example (…/v1/messages is added)"}
+                className={field} />
+              {custom.baseUrl.trim() && !dest && <span className="text-xs font-semibold text-[var(--accent)]">Not a web address: start it with https:// (or http:// on this network).</span>}
+            </label>
+          </>}
           <div className="grid gap-1 text-sm sm:col-span-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink)]/70">
-              Key {hasKey ? <span className="normal-case tracking-normal text-[var(--good)]">· saved on this tablet</span> : null}
+              Key{isCustom ? " (optional)" : ""} {hasKey ? <span className="normal-case tracking-normal text-[var(--good)]">· saved on this tablet{dest ? ` for ${destinationLabel(dest)}` : ""}</span> : null}
             </span>
             <div className="flex gap-2">
-              <input type="password" autoComplete="off" value={keyInput} onChange={(e) => setKeyInput(e.target.value)}
-                placeholder={hasKey ? "Paste a new key to replace it" : `Paste your ${info.name} key${info.keyPrefix ? ` (${info.keyPrefix}…)` : ""}`}
+              <input type="password" autoComplete="off" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} disabled={!dest}
+                placeholder={hasKey ? "Paste a new key to replace it" : isCustom ? "The server's key, if it asks for one" : `Paste your ${info.name} key${info.keyPrefix ? ` (${info.keyPrefix}…)` : ""}`}
                 aria-label="API key" className={`${field} min-w-0 flex-1`} />
-              <button type="button" disabled={!keyInput.trim()}
-                onClick={() => { setAiKey(settings.provider, keyInput); setKeyInput(""); setHasKey(true); }}
+              <button type="button" disabled={!keyInput.trim() || !dest}
+                onClick={() => { if (dest) saveKeyFor(dest, keyInput); setKeyInput(""); setKeysVersion((v) => v + 1); }}
                 className="h-11 shrink-0 rounded-md bg-[var(--primary)] px-4 text-sm font-bold text-[var(--on-primary)] disabled:opacity-40">Save key</button>
-              {hasKey && (
-                <button type="button" onClick={() => { setAiKey(settings.provider, ""); setHasKey(false); }}
-                  className="h-11 shrink-0 rounded-md border border-[var(--ink)]/25 px-3 text-sm font-semibold">Remove</button>
-              )}
             </div>
-            {keyWrong && <p className="text-xs font-semibold text-[var(--accent)]">That doesn&apos;t look like a {info.name} key (it should start with {info.keyPrefix}).</p>}
+            {hasKey && dest && (
+              <button type="button" onClick={() => { clearKeyFor(dest); setKeysVersion((v) => v + 1); }}
+                className="h-10 w-fit rounded-md border border-[var(--ink)]/25 px-3 text-sm font-semibold">
+                Clear key for {destinationLabel(dest)}
+              </button>
+            )}
+            {!isCustom && keyWrong && <p className="text-xs font-semibold text-[var(--accent)]">That doesn&apos;t look like a {info.name} key (it should start with {info.keyPrefix}).</p>}
             <p className="text-xs text-[var(--ink)]/65">
-              Kept only on this tablet, never in a backup, and sent only to {info.name}.{" "}
-              <a href={info.keyUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Get a key</a>
-              {" "}· each review costs a few cents on your account there.
+              {isCustom
+                ? <>Kept only on this tablet, never in a backup, and sent only to {dest ? destinationLabel(dest) : "this server"}: each server keeps its own key, and an official key is never sent here. Without a key, no key is sent.</>
+                : <>Kept only on this tablet, never in a backup, and sent only to {info.name}.{" "}
+                  <a href={info.keyUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Get a key</a>
+                  {" "}· each review costs a few cents on your account there.</>}
             </p>
           </div>
           {/* The setup, told once: sent with every review */}
@@ -197,24 +228,26 @@ export function AiReviewPanel({ current, previous }: {
             <textarea rows={2} value={setup.notes ?? ""} onChange={(e) => setSetup({ notes: e.target.value })}
               className="w-full resize-none rounded-md border border-[var(--ink)]/20 bg-transparent px-3 py-2 text-base" />
           </label>
+          {!isCustom && (
           <label className="grid gap-1 text-sm sm:col-span-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink)]/70">Model</span>
-            <input value={settings.models[settings.provider] ?? ""} placeholder={info.defaultModel}
+            <input value={settings.models[settings.provider as Exclude<Provider, "custom">] ?? ""} placeholder={info.defaultModel}
               onChange={(e) => update({ ...settings, models: { ...settings.models, [settings.provider]: e.target.value } })} className={field} />
           </label>
+          )}
         </div>
       )}
 
       <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="A question for this review (optional): why sour? what to change first?"
         aria-label="Question for the review" className={`${field} mt-3`} />
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={review} disabled={busy || !hasKey}
+        <button type="button" onClick={review} disabled={busy || !ready}
           className="flex h-11 items-center gap-2 rounded-md bg-[var(--primary)] px-5 text-base font-bold text-[var(--on-primary)] active:scale-[0.98] disabled:opacity-40">
           {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Bot className="h-5 w-5" />}
-          {busy ? `Asking ${info.name.split(" ")[0]}…` : saved ? "Review again" : `Review with ${info.name.split(" ")[0]}`}
+          {busy ? `Asking ${isCustom && dest ? destinationLabel(dest) : info.name.split(" ")[0]}…` : saved ? "Review again" : `Review with ${isCustom && dest ? destinationLabel(dest) : info.name.split(" ")[0]}`}
         </button>
         <p className="text-xs text-[var(--ink)]/65">
-          {busy ? "Usually 20–60 seconds." : !hasKey ? "Paste a key in AI settings first." : `Sends this shot's numbers, curve, profile and notes${previous.length ? `, and ${Math.min(5, previous.length)} earlier shot${previous.length > 1 ? "s" : ""} of this coffee side by side` : ""}.`}
+          {busy ? "Usually 20–60 seconds." : !ready ? (isCustom ? "Set the custom server's URL and model in AI settings first." : "Paste a key in AI settings first.") : `Sends this shot's numbers, curve, profile and notes${previous.length ? `, and ${Math.min(5, previous.length)} earlier shot${previous.length > 1 ? "s" : ""} of this coffee side by side` : ""}.`}
         </p>
       </div>
       {error && <p className="mt-2 text-sm font-semibold text-[var(--accent)]">{error}</p>}
