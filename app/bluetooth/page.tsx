@@ -7,9 +7,11 @@
  * Station (or the maker's app) can take the device again.
  */
 
+import { AiSettingsForm } from "@/components/ai-settings-form";
+import { loadAiSettings, saveAiSettings, type AiSettings } from "@/lib/ai";
 import { getTdsPref, setTdsPref } from "@/lib/tds-pref";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Bluetooth, ChevronDown, Thermometer, Trash2 } from "lucide-react";
+import { Bluetooth, Bot, ChevronDown, Thermometer, Trash2 } from "lucide-react";
 import { getKettleIp, readKettle, setKettleIp, type KettleReading } from "@/lib/kettle";
 import { DifluidLink, type DifluidState } from "@/lib/difluid";
 import { bluetoothSupported, Motto80Link, type LinkState, type Motto80Reading } from "@/lib/motto80";
@@ -210,6 +212,28 @@ export default function BluetoothPage() {
       <GrinderCard />
       <DifluidCard />
       <KettleCard />
+      <AiReviewSetup />
     </div>
+  );
+}
+
+/** The AI review's settings, also reachable from a shot's review panel */
+function AiReviewSetup() {
+  const [settings, setSettings] = useState<AiSettings | null>(null);
+  // Read after the page loads (the pre-rendered page has no tablet storage)
+  useEffect(() => { setSettings(loadAiSettings()); }, []); // eslint-disable-line react-hooks/set-state-in-effect
+  return (
+    <section id="ai-review" className="rounded-lg border border-[var(--ink)]/15 p-4">
+      <div className="flex items-center gap-2">
+        <Bot className="h-5 w-5 text-[var(--accent)]" />
+        <h2 className="text-lg font-semibold">AI review setup</h2>
+      </div>
+      <p className="mt-1 text-sm text-[var(--ink)]/70">Which AI reviews your shots (or your own server), its key and your setup. The review itself is on each shot&apos;s page.</p>
+      {settings && (
+        <div className="mt-3">
+          <AiSettingsForm settings={settings} onChange={(next) => { setSettings(next); saveAiSettings(next); }} />
+        </div>
+      )}
+    </section>
   );
 }
