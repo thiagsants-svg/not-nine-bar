@@ -275,7 +275,8 @@ function NotesEditor({ shot, row, pastBrews, face, onFace, onSaved, tdsEstimate,
           </label>
           <div className="mt-2 flex flex-1 items-center">
             <BrewChart shot={tds != null && ey != null ? { tds, ey } : null} past={pastBrews} target={targetFor(row.sum.patch.ratio, likedBand(likedEys))}
-              ratio={row.sum.patch.dose ? row.sum.weight / row.sum.patch.dose : row.sum.patch.ratio} />
+              ratio={row.sum.patch.dose ? row.sum.weight / row.sum.patch.dose : row.sum.patch.ratio}
+              bypass={row.sum.patch.dose ? { drink: row.sum.weight, dose: row.sum.patch.dose } : undefined} />
           </div>
           {pastBrews.length > 0 && (
             <p className="text-xs text-[var(--ink)]/60">Open dots: earlier shots of this coffee, joined in order</p>

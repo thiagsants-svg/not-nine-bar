@@ -129,7 +129,15 @@ export class DifluidLink {
         this.device.addEventListener("gattserverdisconnected", () => { this.server = null; this.char = null; this.onState("off"); });
       }
       this.onLog(`connecting to ${this.device.name ?? "device"}…`);
-      this.server = await this.device.gatt!.connect();
+      // The first GATT connection after the R2 wakes often fails in Chrome: try again a couple of times
+      for (let attempt = 1; ; attempt++) {
+        try { this.server = await this.device.gatt!.connect(); break; }
+        catch (e) {
+          if (attempt >= 3 || (e instanceof Error && (e.name === "NotFoundError" || e.name === "SecurityError"))) throw e;
+          this.onLog(`connect failed (${e instanceof Error ? e.name : "?"}), trying again (${attempt + 1}/3)`);
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+      }
       this.onLog("connected · looking for the DiFluid service (00FF)");
       const service = await this.server.getPrimaryService(SERVICE);
       this.char = await service.getCharacteristic(CHAR);

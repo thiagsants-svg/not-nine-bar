@@ -4,13 +4,22 @@
  * Espresso brew control chart, like DiFluid's: extraction (EY %) across,
  * strength (TDS %) up. The target box splits the chart into zones (under /
  * ideal / over extraction, weak / ideal / strong), grey lines are ratios
- * (TDS = EY / ratio), the big dot is this shot and the faded dots, joined
+ * (TDS = EY / ratio; this brew's own ratio drawn darker, through its dot), the big dot is this shot and the faded dots, joined
  * oldest to newest, are this coffee's earlier shots with a reading. Without a
  * shot (no TDS yet) it's drawn empty, with the ratio the shot will sit on.
+ *
+ * Bypass study (with `bypass`): water added to the drink after brewing dilutes
+ * it, TDS × drink ÷ (drink + water), and leaves the extraction as it was: the
+ * dot moves straight down, across the ratio lines. Its steps are drawn as open
+ * dots, the chosen amount as a full one. A bypass really added (`bypassAdded`)
+ * shows the concentrate it came from: an open dot above, joined to the cup.
+ * Espresso's study reaches an americano: the TDS axis stretches down to it,
+ * with lungo and filter strength marked, and a strength ruler (log) below.
  */
 
-import { useId } from "react";
-import type { BrewTarget } from "@/lib/brew-control";
+import { useId, useState } from "react";
+import { FILTER_TARGET, TARGETS, dilutedTds, tdsBeforeBypass, type BrewTarget } from "@/lib/brew-control";
+import { BypassControls, LONG_BLACK_WATER, studyMax } from "@/components/bypass-study";
 import { formatRatio } from "@/lib/recipe";
 
 export interface BrewPoint { tds: number; ey: number }
@@ -23,7 +32,11 @@ const PAD = { l: 30, r: 62, t: 22, b: 30 };
 const PW = W - PAD.l - PAD.r, PH = H - PAD.t - PAD.b;
 
 /** past: newest first (as the shot list) */
-export function BrewChart({ shot, past = [], target, ratio, filter = false }: {
+export function BrewChart({ shot, past = [], target, ratio, filter = false, bypass, bypassAdded = 0 }: {
+  /** The drink (g, any water already added included) and the dose: turns on the bypass study */
+  bypass?: { drink: number; dose: number };
+  /** Water really added to the cup after brewing (g, part of bypass.drink): its concentrate is drawn too */
+  bypassAdded?: number;
   shot: BrewPoint | null;
   past?: BrewPoint[];
   target: BrewTarget;
@@ -33,7 +46,19 @@ export function BrewChart({ shot, past = [], target, ratio, filter = false }: {
   filter?: boolean;
 }) {
   const clipId = `brew-plot-${useId().replace(/:/g, "")}`;
-  const all = shot ? [shot, ...past] : past;
+  /** Bypass study: grams of water added in thought (null: closed) */
+  const [added, setAdded] = useState<number | null>(null);
+  const canStudy = !!shot && !!bypass && bypass.drink > 0 && bypass.dose > 0;
+  const study = canStudy && added != null;
+  /** Filter: about a third more drink (and at least to the middle of the target); espresso: up to an americano */
+  const maxAdd = canStudy ? studyMax(filter, bypass!.drink, shot!.tds, target) : 0;
+  const diluted = (g: number) => (shot && bypass ? { ey: shot.ey, tds: dilutedTds(shot.tds, bypass.drink, g) } : null);
+  // The chart makes room for the study's weakest step, so the dot never leaves it (espresso: down to filter strength)
+  const studyLow = study ? diluted(maxAdd) : null;
+  /** The concentrate before a bypass that was really added */
+  const before = shot && bypass && bypassAdded > 0 && bypass.drink > bypassAdded
+    ? { ey: shot.ey, tds: tdsBeforeBypass(shot.tds, bypass.drink, bypassAdded) } : null;
+  const all = [...(shot ? [shot, ...past] : past), ...(studyLow ? [studyLow] : []), ...(before ? [before] : [])];
   const ratios = filter ? FILTER_RATIOS : RATIOS;
   const yPad = filter ? 0.35 : 3, yStep = filter ? 0.2 : 2;
   const x0 = Math.floor(Math.min(14, ...all.map((p) => p.ey - 1)));
@@ -46,12 +71,18 @@ export function BrewChart({ shot, past = [], target, ratio, filter = false }: {
   const xTicks = range(Math.ceil(x0 / 2) * 2, x1, 2);
   const yTicks = range(ce(y0), y1, yStep).map((v) => Math.round(v * 100) / 100);
 
-  // The ratio line closest to this shot (or to the ratio given) gets drawn darker
+  // This brew's own ratio in the cup (drink ÷ dose): the line its dot sits on, whatever the grind does
   const shotRatio = shot ? shot.ey / shot.tds : ratio;
-  const nearR = shotRatio == null ? null : ratios.reduce((b, r) => (Math.abs(r - shotRatio) < Math.abs(b - shotRatio) ? r : b));
+  const own = shotRatio != null && Number.isFinite(shotRatio) && shotRatio > 0 ? (() => {
+    const a = { ey: x0, tds: x0 / shotRatio }, b = { ey: x1, tds: x1 / shotRatio };
+    if (b.tds < y0 || a.tds > y1) return null;
+    const end = b.tds > y1 ? { ey: y1 * shotRatio, tds: y1 } : b;
+    const start = a.tds < y0 ? { ey: y0 * shotRatio, tds: y0 } : a;
+    return { start, end, top: b.tds > y1 };
+  })() : null;
 
   // Ratio lines that cross the plot; label where each leaves it (top or right edge)
-  const lines = ratios.flatMap((r) => {
+  const lines = ratios.filter((r) => shotRatio == null || Math.abs(r - shotRatio) > 0.15).flatMap((r) => {
     const a = { ey: x0, tds: x0 / r };
     const b = { ey: x1, tds: x1 / r };
     if (b.tds < y0 || a.tds > y1) return [];
@@ -65,7 +96,12 @@ export function BrewChart({ shot, past = [], target, ratio, filter = false }: {
   const trail = shot ? [...past].reverse().concat(shot) : [...past].reverse();
   const zone = { fontSize: 10, fontWeight: 600, fill: "var(--ink)", fillOpacity: 0.5, letterSpacing: 0.6 } as const;
 
+  const mid = (target.tds[0] + target.tds[1]) / 2;
+  /** Filter: the study opens at the middle of the target's strength (or a fifth of the way) */
+  const toMid = shot && bypass && shot.tds > mid ? Math.round(bypass.drink * (shot.tds / mid - 1)) : null;
+
   return (
+    <div className="w-full">
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img"
       aria-label={shot ? `Brew chart: TDS ${shot.tds.toFixed(2)}%, EY ${shot.ey.toFixed(1)}%, target ${target.name}` : `Brew chart, no TDS yet: target ${target.name}`}>
       <defs>
@@ -99,8 +135,11 @@ export function BrewChart({ shot, past = [], target, ratio, filter = false }: {
         {/* Ratio lines */}
         {lines.map(({ r, start, end }) => (
           <line key={r} x1={sx(start.ey)} y1={sy(start.tds)} x2={sx(end.ey)} y2={sy(end.tds)}
-            stroke="var(--ink)" strokeOpacity={r === nearR ? 0.5 : 0.16} strokeWidth={r === nearR ? 1.5 : 1} />
+            stroke="var(--ink)" strokeOpacity={0.16} strokeWidth={1} />
         ))}
+        {/* This brew's ratio in the cup */}
+        {own && <line x1={sx(own.start.ey)} y1={sy(own.start.tds)} x2={sx(own.end.ey)} y2={sy(own.end.tds)}
+          stroke="var(--ink)" strokeOpacity={0.5} strokeWidth={1.5} />}
         {/* This coffee's earlier shots, joined oldest to newest up to this one */}
         {trail.length > 1 && (
           <polyline points={trail.map((p) => `${sx(p.ey)},${sy(p.tds)}`).join(" ")} fill="none"
@@ -109,6 +148,32 @@ export function BrewChart({ shot, past = [], target, ratio, filter = false }: {
         {past.map((p, i) => (
           <circle key={i} cx={sx(p.ey)} cy={sy(p.tds)} r={4.5} fill="var(--paper)" stroke="var(--ink)" strokeOpacity={0.55} strokeWidth={1.5} />
         ))}
+        {/* Espresso diluted: where lungo and filter strength sit on the way down */}
+        {study && !filter && [{ name: "Lungo strength", tds: TARGETS.lungo.tds }, { name: "Filter strength", tds: FILTER_TARGET.tds }].map((b) => (
+          <g key={b.name}>
+            <rect x={PAD.l} y={sy(b.tds[1])} width={PW} height={Math.max(2, sy(b.tds[0]) - sy(b.tds[1]))} fill="var(--accent)" fillOpacity={0.12} />
+            <text x={PAD.l + 4} y={sy(b.tds[0]) - 3} fontSize={10} fontWeight={600} fill="var(--accent)">{b.name}</text>
+          </g>
+        ))}
+        {/* A bypass really added: the concentrate above, joined to the cup (same extraction) */}
+        {before && shot && <>
+          <line x1={sx(shot.ey)} y1={sy(before.tds)} x2={sx(shot.ey)} y2={sy(shot.tds)} stroke="var(--ink)" strokeOpacity={0.55} strokeWidth={1.5} />
+          <circle cx={sx(before.ey)} cy={sy(before.tds)} r={5.5} fill="var(--paper)" stroke="var(--ink)" strokeOpacity={0.8} strokeWidth={1.75} />
+        </>}
+        {/* Bypass study: where the water would take it (straight down: the extraction stays) */}
+        {study && shot && (() => {
+          const steps = [1, 2, 3, 4, 5].map((k) => diluted((maxAdd * k) / 5)!);
+          const pick = diluted(added!)!;
+          const bottom = sy(steps[4].tds);
+          return <>
+            <line x1={sx(shot.ey)} y1={sy(shot.tds)} x2={sx(shot.ey)} y2={bottom}
+              stroke="var(--accent)" strokeOpacity={0.6} strokeWidth={1.5} strokeDasharray="3 3" />
+            {filter && steps.map((p, i) => (
+              <circle key={i} cx={sx(p.ey)} cy={sy(p.tds)} r={3.5} fill="var(--paper)" stroke="var(--accent)" strokeWidth={1.5} />
+            ))}
+            {added! > 0 && <circle cx={sx(pick.ey)} cy={sy(pick.tds)} r={6} fill="var(--accent)" fillOpacity={0.55} stroke="var(--paper)" strokeWidth={1.5} />}
+          </>;
+        })()}
         {/* This shot */}
         {shot && <>
           <circle cx={sx(shot.ey)} cy={sy(shot.tds)} r={12} fill="var(--accent)" fillOpacity={0.18} />
@@ -118,14 +183,33 @@ export function BrewChart({ shot, past = [], target, ratio, filter = false }: {
 
       {lines.map(({ r, end, top }) => (
         <text key={`l${r}`} x={top ? sx(end.ey) : PAD.l + PW - 3} y={top ? PAD.t + 12 : sy(end.tds) - 4}
-          textAnchor={top ? "middle" : "end"} fontSize={10} fontWeight={r === nearR ? 700 : 400}
-          fill="var(--ink)" fillOpacity={r === nearR ? 0.85 : 0.45}>
+          textAnchor={top ? "middle" : "end"} fontSize={10} fontWeight={400}
+          fill="var(--ink)" fillOpacity={0.45}>
           {formatRatio(r)}
         </text>
       ))}
+      {own && shotRatio != null && (
+        <text x={own.top ? sx(own.end.ey) : PAD.l + PW - 3} y={own.top ? PAD.t + 12 : sy(own.end.tds) - 4}
+          textAnchor={own.top ? "middle" : "end"} fontSize={10} fontWeight={700} fill="var(--ink)" fillOpacity={0.85}>
+          {formatRatio(shotRatio)}{filter ? " in the cup" : ""}
+        </text>
+      )}
       <text x={bx0 + 4} y={by0 + 13} fontSize={11} fontWeight={700} fill="var(--ink)" fillOpacity={0.75}>{target.name}</text>
+      {before && shot && (
+        <text x={sx(shot.ey) + 9} y={sy(before.tds) + 4} fontSize={10} fill="var(--ink)" fillOpacity={0.7}>before bypass</text>
+      )}
 
     </svg>
+    {canStudy && (added == null ? (
+      <button type="button" onClick={() => setAdded(filter ? (toMid != null && toMid > 0 ? toMid : Math.round(maxAdd / 5)) : Math.round(bypass!.drink * LONG_BLACK_WATER))}
+        className="mt-1 min-h-11 rounded-md border border-[var(--ink)]/20 px-3 text-sm font-semibold text-[var(--ink)]/80">
+        {filter ? "What if I add water? (bypass)" : "What if I add water? (americano)"}
+      </button>
+    ) : (
+      <BypassControls filter={filter} shot={shot!} drink={bypass!.drink} dose={bypass!.dose} target={target}
+        added={added!} max={maxAdd} onChange={setAdded} />
+    ))}
+    </div>
   );
 }
 

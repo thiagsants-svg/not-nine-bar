@@ -8,6 +8,9 @@
  * machine; brews and recipes stay in this browser. See lib/pour-over.ts.
  */
 
+import { BrewReadingNote } from "@/components/brew-reading";
+import { FILTER_TARGET } from "@/lib/brew-control";
+import { addServer, deleteServer, loadServers, type PourServer } from "@/lib/pour-servers";
 import { getTdsPref } from "@/lib/tds-pref";
 import { useCallback, useEffect, useState } from "react";
 import { Bluetooth, Loader2, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
@@ -28,12 +31,13 @@ import { useWakeLock } from "@/lib/use-wake-lock";
 import { currentWaterId, loadWaters, waterById, waterText, type WaterRecipe } from "@/lib/water";
 import { getKettleIp, readKettle } from "@/lib/kettle";
 
-type Stage = "setup" | "server" | "brewer" | "coffee" | "ready" | "brewing" | "lift" | "result";
+type Stage = "setup" | "newServer" | "prep" | "ready" | "brewing" | "lift" | "result";
 type Tab = "brew" | "history" | "recipes";
 
 const SETUP_KEY = "metbarista_pourover_setup";
-interface Setup { coffee: string; grinder: string; grind: string; temperature: number; recipeId: string; brewer: string; filter: string; water: string; waterId: string }
-const DEFAULT_SETUP: Setup = { coffee: "", grinder: "", grind: "", temperature: 96, recipeId: "", brewer: "", filter: "", water: "", waterId: "" };
+/** serverId: a saved server (lib/pour-servers.ts), or "" to weigh it each time */
+interface Setup { coffee: string; grinder: string; grind: string; temperature: number; recipeId: string; brewer: string; filter: string; water: string; waterId: string; serverId: string }
+const DEFAULT_SETUP: Setup = { coffee: "", grinder: "", grind: "", temperature: 96, recipeId: "", brewer: "", filter: "", water: "", waterId: "", serverId: "" };
 /** The weighed dose must be at least this (g), or the coffee was forgotten */
 const MIN_DOSE = 3;
 
@@ -80,8 +84,10 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   const [waters, setWaters] = useState<WaterRecipe[]>([]);
   /** Brewers, filters and grinders used before (then the common ones), for the fields' lists */
   const [picks, setPicks] = useState<{ brewer: string[]; filter: string[]; grinder: string[] }>({ brewer: [], filter: [], grinder: [] });
+  const [servers, setServers] = useState<PourServer[]>([]);
   useEffect(() => {
     setWaters(loadWaters()); // eslint-disable-line react-hooks/set-state-in-effect
+    setServers(loadServers());
     try { setSetup({ ...DEFAULT_SETUP, ...JSON.parse(localStorage.getItem(SETUP_KEY) ?? "{}") }); } catch { /* defaults */ }
     setBeans(recentBeans());
     const brews = loadBrews();
@@ -96,6 +102,11 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   const [stage, setStage] = useState<Stage>("setup");
   const [recent, setRecent] = useState<Sample[]>([]);
   const [server0, setServer0] = useState(0);
+  /** While getting ready: each steady reading, in order (the coffee is the last step up) */
+  const [plateaus, setPlateaus] = useState<number[]>([]);
+  /** New server: the empty scale's reading, once taken */
+  const [newZero, setNewZero] = useState<number | null>(null);
+  const [newName, setNewName] = useState("");
   const [brewer, setBrewer] = useState(0);
   const [dose, setDose] = useState(0);
   const [typedDose, setTypedDose] = useState("");
@@ -117,17 +128,21 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   const [valveClosedAt, setValveClosedAt] = useState<number | null>(null);
   const [valveOpenedAt, setValveOpenedAt] = useState<number | null>(null);
   const [busyNow, setBusyNow] = useState(false);
+  /** Drip assist on the brewer: its weight, set aside from the water */
+  const [assist, setAssist] = useState<number | null>(null);
+  /** Putting it on or taking it off: the water isn't read until Resume (before: the reading at the tap) */
+  const [assistPause, setAssistPause] = useState<{ kind: "add" | "remove"; before: number } | null>(null);
 
   const brewing = stage === "ready" || stage === "brewing";
   const onSample = useCallback((s0: Sample) => {
     const s = { t: s0.t, w: s0.w + offset };
     setRecent((r) => [...r.filter((x) => s.t - x.t <= 2), s]);
     if (Math.abs(s0.w) > 5) setLastLoaded(s0.w);
-    if (!brewing || busyNow) return;
+    if (!brewing || busyNow || assistPause) return;
     const water = { t: s.t, w: s.w - zero };
     setAll((a) => [...a, water]);
     setDet((d) => step(d, water));
-  }, [brewing, zero, offset, busyNow]);
+  }, [brewing, zero, offset, busyNow, assistPause]);
   const { weight, connected, busy } = usePourScale(onSample);
   useEffect(() => { setBusyNow(busy); }, [busy]); // eslint-disable-line react-hooks/set-state-in-effect
   useWakeLock(stage !== "setup");
@@ -160,6 +175,8 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   const { flow } = smoothed(det.recent);
 
   const baseRecipe = recipes.find((r) => r.id === setup.recipeId) ?? null;
+  /** The saved server picked for this brew, if any */
+  const server = servers.find((sv) => sv.id === setup.serverId) ?? null;
   const recipe = baseRecipe && dose > 0 ? scaleRecipe(baseRecipe, dose) : baseRecipe;
   const target = recipe ? recipeWater(recipe) : null;
   const g = recipe && stage === "brewing" ? guide(recipe, clock, water, valveClosedAt, valveOpenedAt) : null;
@@ -168,15 +185,25 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
 
   // Brewer lifted: the low reading must hold 3 s and look like a server with a drink, else it was a swirl
   useEffect(() => {
-    if (zeroed) return;
+    if (zeroed || assistPause) return;
     const lifted = !det.pouring && brewerLifted(water, poured, brewer, dose);
     if (stage === "brewing" && lifted) { setEndAt(now); setLiftSince(now); setStage("lift"); } // eslint-disable-line react-hooks/set-state-in-effect
     if (stage === "lift" && !lifted) { setEndAt(null); setLiftSince(null); setStage("brewing"); }
-    const drinkNow = raw - server0;
-    if (stage === "lift" && lifted && stable && liftSince != null && now - liftSince >= 3 && drinkNow > 0.2 * poured && drinkNow < poured + 5) {
+    // Lifted with the drip assist still on top: its weight is no longer on the scale, so it's not set aside any more
+    const drinkNow = raw + (assist ?? 0) - server0;
+    const settled = stage === "lift" && lifted && stable && liftSince != null && now - liftSince >= 3;
+    // No saved server: the drink isn't weighed (typed on the result, if wanted)
+    if (settled && !server) { setDrink(null); setStage("result"); }
+    else if (settled && drinkNow > 0.2 * poured && drinkNow < poured + 5) {
       setDrink(Math.round(drinkNow * 10) / 10); setStage("result");
     }
-  }, [stage, det.pouring, water, poured, brewer, dose, now, stable, raw, server0, liftSince, zeroed]);
+  }, [stage, det.pouring, water, poured, brewer, dose, now, stable, raw, server0, liftSince, zeroed, server, assistPause, assist]);
+
+  // Getting ready: every steady reading is kept, so the coffee is the last step up whatever came before (a rinse)
+  useEffect(() => {
+    if (stage !== "prep" || !stable) return;
+    setPlateaus((ps) => (ps.length && Math.abs(ps[ps.length - 1] - raw) <= 1 ? ps : [...ps.slice(-19), raw])); // eslint-disable-line react-hooks/set-state-in-effect
+  }, [stage, stable, raw]);
 
   // The kettle's temperature every 5 s, when its address is set on the Devices page (read only)
   const [kettleTemp, setKettleTemp] = useState<number | null>(null);
@@ -207,7 +234,7 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   const reset = () => {
     setStage("setup"); setDet(newDetector()); setAll([]); setEndAt(null); setDrink(null); setTypedDose("");
     setOffset(0); setLiftSince(null); setDrainedAt(null); setKettleAtStart(null);
-    setValveClosedAt(null); setValveOpenedAt(null);
+    setValveClosedAt(null); setValveOpenedAt(null); setAssist(null); setAssistPause(null);
   };
   const cancel = () => { if (window.confirm("Stop this brew? Nothing will be saved.")) reset(); };
   const finishNow = () => { setEndAt(Math.max(now, wall)); setStage("result"); };
@@ -255,6 +282,27 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
             <input className={input} type="number" inputMode="numeric" value={setup.temperature} onChange={(e) => editSetup({ temperature: Number(e.target.value) })} />
           </label>
         </div>
+        {/* A saved server skips weighing it at every brew */}
+        <div className="grid gap-1 text-sm">
+          <span>Server, the jug the coffee drips into <span className="text-[var(--ink)]/60">· weigh it once to get the drink&apos;s weight (the brewer is never weighed)</span></span>
+          <div className="flex gap-2">
+            <select className={input} value={server ? server.id : ""} aria-label="Server"
+              onChange={(e) => {
+                if (e.target.value === "__new") { setNewZero(null); setNewName(""); setStage("newServer"); return; }
+                editSetup({ serverId: e.target.value });
+              }}>
+              <option value="">Not saved: the drink isn&apos;t weighed</option>
+              {servers.map((sv) => <option key={sv.id} value={sv.id}>{sv.name} · {sv.grams.toFixed(0)} g</option>)}
+              <option value="__new">+ Weigh a new server…</option>
+            </select>
+            {server && (
+              <button type="button" className={ghost} aria-label={`Forget ${server.name}`}
+                onClick={() => { if (window.confirm(`Forget the server "${server.name}"?`)) { setServers(deleteServer(server.id)); editSetup({ serverId: "" }); } }}>
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </div>
         <div className="grid gap-2">
           <p className="text-sm">How to brew</p>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -266,51 +314,74 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
             ))}
           </div>
         </div>
-        <button className={primary} onClick={() => setStage("server")}>Weigh and brew</button>
+        <button className={primary} onClick={() => {
+          // The scale is empty now: the page's zero. A saved server's weight is added, so its step is skipped
+          setPlateaus([raw]); setTypedDose("");
+          setServer0(server ? raw + server.grams : 0); setStage("prep");
+        }}>Weigh and brew</button>
+        <p className="-mt-2 text-sm text-[var(--ink)]/65">Start with the scale empty: the page zeroes itself (nothing is sent to the machine).</p>
       </div>
     );
   }
 
-  if (stage === "server" || stage === "brewer" || stage === "coffee") {
-    const steps = {
-      server: { n: 1, title: "Put the server on the scale, empty", value: raw, unit: "on the scale" },
-      brewer: { n: 2, title: "Put the brewer on it, with its rinsed filter", value: raw - server0, unit: "brewer" },
-      coffee: { n: 3, title: "Add the ground coffee", value: raw - server0 - brewer, unit: "coffee" },
-    }[stage];
-    const next = () => {
-      if (stage === "server") { setServer0(raw); setStage("brewer"); }
-      else if (stage === "brewer") { setBrewer(Math.max(0, raw - server0)); setStage("coffee"); }
-      else {
-        const typed = Number(typedDose.replace(",", "."));
-        setDose(typed > 0 ? typed : Math.round((raw - server0 - brewer) * 10) / 10);
-        setZero(raw); setDet(newDetector()); setAll([]); setStage("ready");
-      }
-    };
+  if (stage === "newServer") {
+    const grams = newZero != null ? raw - newZero : 0;
     return (
       <div className="grid gap-4 sm:max-w-xl">
-        <p className="text-xs uppercase tracking-wider text-[var(--ink)]/65">Step {steps.n} of 3</p>
-        <h2 className="text-2xl font-bold">{steps.title}</h2>
-        <p className="text-6xl font-extrabold tabular-nums tracking-tight">{steps.value.toFixed(1)}<span className="ml-2 text-2xl text-[var(--ink)]/60">g {steps.unit}</span></p>
+        <p className="text-xs uppercase tracking-wider text-[var(--ink)]/65">New server</p>
+        <h2 className="text-2xl font-bold">{newZero == null ? "Empty the scale" : "Put the empty server on the scale, without the brewer"}</h2>
+        <p className="text-6xl font-extrabold tabular-nums tracking-tight">{newZero == null ? "0.0" : grams.toFixed(1)}<span className="ml-2 text-2xl text-[var(--ink)]/60">g{newZero == null ? "" : " server"}</span></p>
         <p className={`w-fit rounded-full px-3 py-1 text-base font-semibold ${stable ? "bg-[var(--good)] text-[var(--paper)]" : "bg-[var(--ink)]/10 text-[var(--ink)]/75"}`}>{stable ? "Steady" : "Waiting for a steady reading…"}</p>
-        {stage === "coffee" && (
-          <label className="grid gap-1 text-sm">Or type the dose (g), if you weighed it elsewhere
-            <input className={input} inputMode="decimal" value={typedDose} onChange={(e) => setTypedDose(e.target.value)} placeholder="e.g. 15" />
+        {newZero != null && (
+          <label className="grid gap-1 text-sm">Name
+            <input className={input} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Hario 600 ml" />
           </label>
         )}
         <div className="flex gap-2">
-          <button className={ghost} onClick={() => setStage(stage === "coffee" ? "brewer" : stage === "brewer" ? "server" : "setup")}>Back</button>
-          {stage === "brewer" && <button className={ghost} onClick={() => { setBrewer(0); setServer0(raw); setStage("coffee"); }}>No brewer on it</button>}
-          <button className={`${primary} flex-1`} onClick={next}
-            disabled={stage === "coffee"
-              ? !(Number(typedDose.replace(",", ".")) >= MIN_DOSE || (stable && raw - server0 - brewer >= MIN_DOSE))
-              : !stable}>
-            {stage === "coffee" ? "Ready to pour" : "Next"}
-          </button>
+          <button className={ghost} onClick={() => { setNewZero(null); setStage("setup"); }}>Cancel</button>
+          {newZero == null ? (
+            <button className={`${primary} flex-1`} disabled={!stable} onClick={() => setNewZero(raw)}>The scale is empty</button>
+          ) : (
+            <button className={`${primary} flex-1`} disabled={!stable || grams < 20 || !newName.trim()}
+              onClick={() => {
+                const { list, server: s } = addServer(newName, grams);
+                setServers(list); editSetup({ serverId: s.id }); setNewZero(null); setNewName(""); setStage("setup");
+              }}>Save server</button>
+          )}
         </div>
-        {stage === "coffee" && stable && raw - server0 - brewer < MIN_DOSE && !(Number(typedDose.replace(",", ".")) >= MIN_DOSE) && (
-          <p className="text-base text-[var(--bad)]">No coffee on the scale yet.</p>
-        )}
-        <p className="text-sm text-[var(--ink)]/65">Nothing is sent to the machine: this page keeps its own zero, so the scale&apos;s number may differ.</p>
+        <p className="text-sm text-[var(--ink)]/65">Nothing is sent to the machine: the page keeps its own zero.</p>
+      </div>
+    );
+  }
+
+  if (stage === "prep") {
+    // The coffee: from the last steady reading below the current one (the rinsed setup put back) to now
+    const before = [...plateaus].reverse().find((p) => raw - p > 1);
+    const coffee = before != null && raw - before >= MIN_DOSE && raw - before <= 80 ? raw - before : null;
+    const typed = Number(typedDose.replace(",", "."));
+    const start = () => {
+      const d = typed >= MIN_DOSE ? typed : Math.round((coffee ?? 0) * 10) / 10;
+      setDose(d);
+      // The rinsed brewer, for telling when it's lifted at the end (a usual one when the server isn't known)
+      setBrewer(server && before != null ? Math.max(0, before - server0) : 150);
+      setZero(raw); setDet(newDetector()); setAll([]); setStage("ready");
+    };
+    return (
+      <div className="grid gap-4 sm:max-w-xl">
+        <h2 className="text-2xl font-bold">
+          {server ? `${server.name}, brewer and filter on the scale.` : "Server, brewer and filter on the scale."} Rinse, empty the server, add the coffee
+        </h2>
+        {coffee != null
+          ? <p className="text-6xl font-extrabold tabular-nums tracking-tight">{coffee.toFixed(1)}<span className="ml-2 text-2xl text-[var(--ink)]/60">g coffee</span></p>
+          : <p className="text-lg text-[var(--ink)]/75">The coffee is weighed when you pour it in.</p>}
+        <label className="grid gap-1 text-sm">Weighed it elsewhere? Type the dose (g)
+          <input className={`${input} sm:max-w-[10rem]`} inputMode="decimal" value={typedDose} onChange={(e) => setTypedDose(e.target.value)} placeholder="e.g. 15" />
+        </label>
+        <div className="flex gap-2">
+          <button className={ghost} onClick={() => setStage("setup")}>Back</button>
+          <button className={`${primary} flex-1`} onClick={start} disabled={!(typed >= MIN_DOSE || (stable && coffee != null))}>Ready to pour</button>
+        </div>
+        <p className="text-sm text-[var(--ink)]/65">Nothing is sent to the machine: this page keeps its own zero.</p>
       </div>
     );
   }
@@ -369,6 +440,35 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
           {stage === "brewing" && det.pours.length > 0 && !det.pouring && (hasValve ? valveOpenedAt != null : true) && (
             <button className={`${btn} min-h-14 w-full border-2 border-[var(--ink)] text-lg`} onClick={() => setDrainedAt(Math.round(clock))}>
               {drainedAt != null ? `Bed drained at ${fmtClock(drainedAt)} · tap again to change` : "Bed drained"}
+            </button>
+          )}
+          {/* Drip assist: the water pauses while it goes on or off, its weight is set aside, then Resume */}
+          {(stage === "brewing" || stage === "ready") && assistPause && (() => {
+            const delta = assistPause.kind === "add" ? raw - assistPause.before : assistPause.before - raw;
+            const ok = stable && delta > 10;
+            return (
+              <div className="grid gap-2 rounded-lg border-2 border-[var(--accent)] p-3">
+                <p className="text-lg font-semibold">
+                  {assistPause.kind === "add" ? "Put the drip assist on" : "Take the drip assist off"}
+                  {ok ? ` · ${delta.toFixed(0)} g` : ""}
+                </p>
+                <p className="text-sm text-[var(--ink)]/70">The water count is paused; the clock keeps running.</p>
+                <div className="flex gap-2">
+                  <button className={ghost} onClick={() => { setAssistPause(null); setRecent([]); }}>Cancel</button>
+                  <button className={`${primary} flex-1`} disabled={!ok} onClick={() => {
+                    // Its weight leaves (or comes back to) every reading, so the water carries on where it was
+                    setOffset((o) => (assistPause.kind === "add" ? o - delta : o + delta));
+                    setAssist(assistPause.kind === "add" ? delta : null);
+                    setAssistPause(null); setRecent([]);
+                  }}>Resume brew</button>
+                </div>
+              </div>
+            );
+          })()}
+          {/* Before the bloom (ready) or between pours */}
+          {(stage === "brewing" || stage === "ready") && !assistPause && !det.pouring && (
+            <button className={`${ghost} w-full`} onClick={() => setAssistPause({ kind: assist == null ? "add" : "remove", before: raw })}>
+              {assist == null ? "Add drip assist" : `Remove drip assist (${assist.toFixed(0)} g)`}
             </button>
           )}
           <div className="flex justify-between gap-2">
@@ -488,10 +588,9 @@ type BrewBase = Omit<PourBrew, "id" | "at" | "tds" | "ey" | "face" | "compass" |
 
 const sameCoffeeName = (a: string, b: string) => !!a && a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Filter target (SCA-style brew control chart): extraction 18–22 %, strength 1.15–1.45 % TDS */
-const FILTER_EY: [number, number] = [18, 22];
-const FILTER_TDS: [number, number] = [1.15, 1.45];
-const FILTER_TARGET = { name: "Filter", ey: FILTER_EY, tds: FILTER_TDS };
+/** Filter target (lib/brew-control.ts): its extraction and strength ranges */
+const FILTER_EY = FILTER_TARGET.ey;
+const FILTER_TDS = FILTER_TARGET.tds;
 
 function ResultForm({ base, plan, past = [], onSave, onCancel, onResume }: {
   base: BrewBase;
@@ -538,7 +637,7 @@ function ResultForm({ base, plan, past = [], onSave, onCancel, onResume }: {
       {base.valveClosedAt != null && <p className="text-sm text-[var(--ink)]/70">{steepText(base)}</p>}
       {base.curve.length > 3 && <BrewCurve curve={base.curve} pours={base.pours} target={plan} />}
       <div className="grid grid-cols-2 gap-2">
-        <label className="grid gap-1 text-sm">Drink (g){base.drink == null ? ": weigh the server, or type it" : ""}
+        <label className="grid gap-1 text-sm">Drink before bypass (g){base.drink == null ? ": weigh the server, or type it" : ""}
           <input className={input} inputMode="decimal" value={drinkText} onChange={(e) => setDrinkText(e.target.value)} />
         </label>
         <label className="grid gap-1 text-sm">Bypass water added (g)
@@ -559,15 +658,21 @@ function ResultForm({ base, plan, past = [], onSave, onCancel, onResume }: {
       </div>
       {ey != null && (
         <p className="text-base">Extraction yield <b>{ey.toFixed(1)}%</b>{verdict ? <> · <span className="text-[var(--ink)]/80">{verdict}</span></> : null}
-          <span className="block text-sm text-[var(--ink)]/65">Filter target: extraction {FILTER_EY[0]}–{FILTER_EY[1]}%, strength {FILTER_TDS[0]}–{FILTER_TDS[1]}% TDS. Taste decides.</span>
+          <span className="block text-sm text-[var(--ink)]/65">Filter target: extraction {FILTER_EY[0]}–{FILTER_EY[1]}%, strength {FILTER_TDS[0]}–{FILTER_TDS[1]}% TDS.</span>
         </p>
       )}
       {(tds && ey != null) || past.length ? (
         <div className="sm:max-w-md">
           <BrewChart filter target={FILTER_TARGET} shot={tds && ey != null ? { tds, ey } : null} past={past}
-            ratio={drink ? (drink + bypass) / base.dose : undefined} />
+            ratio={drink ? (drink + bypass) / base.dose : undefined}
+            bypass={drink ? { drink: drink + bypass, dose: base.dose } : undefined} bypassAdded={bypass} />
         </div>
       ) : null}
+      {/* What the dot means and what to try next: changes with the taste marked below */}
+      {tds && ey != null && (
+        <BrewReadingNote point={{ tds, ey }} target={FILTER_TARGET} drink={drink ? drink + bypass : null} bypass={bypass}
+          previous={past[0] ?? null} face={face ?? null} />
+      )}
       </>}
       {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
       <div className="flex gap-2" role="radiogroup" aria-label="Verdict">
@@ -621,8 +726,19 @@ function HistoryTab({ brews, onDelete }: { brews: PourBrew[]; onDelete: (id: str
               {b.curve.length > 3 && <BrewCurve curve={b.curve} pours={b.pours} />}
               {b.tds && b.ey != null && (
                 <div className="sm:max-w-md">
-                  <BrewChart filter target={FILTER_TARGET} shot={{ tds: b.tds, ey: b.ey }}
-                    past={brews.filter((o) => o.id !== b.id && o.at < b.at && o.tds && o.ey != null && sameCoffeeName(o.coffee, b.coffee)).map((o) => ({ tds: o.tds!, ey: o.ey! }))} />
+                  {(() => {
+                    const earlier = brews.filter((o) => o.id !== b.id && o.at < b.at && o.tds && o.ey != null && sameCoffeeName(o.coffee, b.coffee)).map((o) => ({ tds: o.tds!, ey: o.ey! }));
+                    const total = b.drink ? b.drink + (b.bypass ?? 0) : null;
+                    return <>
+                      <BrewChart filter target={FILTER_TARGET} shot={{ tds: b.tds!, ey: b.ey! }} past={earlier}
+                        ratio={total ? total / b.dose : undefined}
+                        bypass={total ? { drink: total, dose: b.dose } : undefined} bypassAdded={b.bypass ?? 0} />
+                      <div className="mt-2">
+                        <BrewReadingNote point={{ tds: b.tds!, ey: b.ey! }} target={FILTER_TARGET} drink={total} bypass={b.bypass ?? 0}
+                          previous={earlier[0] ?? null} face={b.face ?? null} />
+                      </div>
+                    </>;
+                  })()}
                 </div>
               )}
               <p>{[b.recipe ?? "Free pour", b.brewer, b.filter, b.grinder && `${b.grinder}${b.grind ? ` ${b.grind}` : ""}`,
