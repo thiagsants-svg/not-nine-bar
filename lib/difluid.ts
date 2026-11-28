@@ -85,7 +85,20 @@ interface BtService {
   getCharacteristics?(): Promise<BtCharacteristic[]>;
 }
 interface BtServer { connected: boolean; getPrimaryService(uuid: number): Promise<BtService>; disconnect(): void }
-interface BtDevice extends EventTarget { name?: string; gatt?: { connect(): Promise<BtServer> } }
+interface BtDevice extends EventTarget {
+  name?: string;
+  gatt?: { connect(): Promise<BtServer> };
+  /** Chrome: listen for the device's advertising (a known device must be heard before it can connect) */
+  watchAdvertisements?(options?: { signal?: AbortSignal }): Promise<void>;
+}
+
+/** Rejects after `ms` (Chrome's GATT connect can hang when the device is asleep) */
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = setTimeout(() => { const e = new Error(`${what} took over ${ms / 1000} s`); e.name = "TimeoutError"; reject(e); }, ms);
+    p.then((v) => { clearTimeout(id); resolve(v); }, (e) => { clearTimeout(id); reject(e); });
+  });
+}
 interface BtNavigator {
   bluetooth?: {
     requestDevice(options: { filters: { services: number[] }[]; optionalServices: number[] }): Promise<BtDevice>;
@@ -128,12 +141,18 @@ export class DifluidLink {
           ?? await bt.requestDevice({ filters: [{ services: [SERVICE] }], optionalServices: [SERVICE] });
         this.device.addEventListener("gattserverdisconnected", () => { this.server = null; this.char = null; this.onState("off"); });
       }
+      // A known R2 has to be heard first: Chrome only connects to a device it has seen advertising
+      await this.waitForAdvertising(this.device);
       this.onLog(`connecting to ${this.device.name ?? "device"}…`);
-      // The first GATT connection after the R2 wakes often fails in Chrome: try again a couple of times
+      // The first GATT connection after the R2 wakes often fails or hangs in Chrome: a time limit, then again
       for (let attempt = 1; ; attempt++) {
-        try { this.server = await this.device.gatt!.connect(); break; }
+        try { this.server = await withTimeout(this.device.gatt!.connect(), 10000, "connecting"); break; }
         catch (e) {
-          if (attempt >= 3 || (e instanceof Error && (e.name === "NotFoundError" || e.name === "SecurityError"))) throw e;
+          if (attempt >= 3 || (e instanceof Error && (e.name === "NotFoundError" || e.name === "SecurityError"))) {
+            // A stale device: the next tap starts clean (the known R2 is looked up again)
+            this.device = null;
+            throw e;
+          }
           this.onLog(`connect failed (${e instanceof Error ? e.name : "?"}), trying again (${attempt + 1}/3)`);
           await new Promise((r) => setTimeout(r, 1200));
         }
@@ -173,8 +192,25 @@ export class DifluidLink {
       const name = e instanceof Error ? e.name : "";
       this.onLog(`error: ${name || "?"}: ${e instanceof Error ? e.message : String(e)}`);
       if (name === "SecurityError" && this.device) { this.device = null; localStorage.removeItem(ACCESS_KEY); }
-      this.onState("off", name === "NotFoundError" || name === "SecurityError" ? undefined : e instanceof Error ? e.message : String(e));
+      this.onState("off", name === "NotFoundError" || name === "SecurityError" ? undefined
+        : "the R2 didn't answer: turn it on (screen lit), keep it near the tablet and tap again");
     }
+  }
+
+  /** Waits (up to 6 s) to hear the R2 advertising; carries on anyway where Chrome can't tell */
+  private async waitForAdvertising(device: BtDevice): Promise<void> {
+    if (!device.watchAdvertisements) return;
+    const stop = new AbortController();
+    try {
+      const heard = new Promise<boolean>((resolve) => {
+        device.addEventListener("advertisementreceived", () => resolve(true), { once: true });
+        setTimeout(() => resolve(false), 6000);
+      });
+      await device.watchAdvertisements({ signal: stop.signal });
+      this.onLog("listening for the R2…");
+      this.onLog((await heard) ? "R2 heard" : "R2 not heard in 6 s (is it on?): trying anyway");
+    } catch { /* not supported here: connect straight away */ }
+    finally { stop.abort(); }
   }
 
   /** Asks the R2 for a single test (the result comes through onTds) */
