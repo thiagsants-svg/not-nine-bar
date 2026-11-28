@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Bluetooth, Loader2, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useRequireConnection } from "@/lib/connection-store";
 import { usePourScale } from "@/lib/use-pour-scale";
+import { connectScale } from "@/lib/ble-scale";
 import {
   brewerLifted, deleteBrew, DEFAULT_RECIPES, fmtClock, guide, isStable, loadBrews, loadRecipes, newDetector, recipeRatio,
   recipeWater, saveBrew, saveRecipes, scaleRecipe, smoothed, step, thinCurve,
@@ -164,7 +165,7 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
     setAll((a) => [...a, water]);
     setDet((d) => step(d, water));
   }, [brewing, zero, offset, busyNow, assistPause]);
-  const { weight, connected, busy } = usePourScale(onSample);
+  const { weight, connected, busy, source, ble } = usePourScale(onSample);
   useEffect(() => { setBusyNow(busy); }, [busy]); // eslint-disable-line react-hooks/set-state-in-effect
   useWakeLock(stage !== "setup");
 
@@ -263,6 +264,20 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   /** The machine tared: shift every reading back by what it took off */
   const undoTare = () => setOffset((o) => o + lastLoaded - (raw - o));
 
+  if (source === "bluetooth" && !connected) {
+    return (
+      <div className="grid max-w-md gap-3 py-6">
+        <p className="text-base">Pour-over reads a Bluetooth scale{ble.name ? ` (${ble.name})` : ""}. Turn it on, then connect.</p>
+        <button onClick={() => connectScale()} disabled={ble.state === "connecting"}
+          className="flex h-12 items-center justify-center gap-2 rounded-md bg-[var(--ink)] px-4 text-base font-semibold text-[var(--paper)] active:scale-[0.98] disabled:opacity-60">
+          {ble.state === "connecting" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Bluetooth className="h-5 w-5" />}
+          {ble.state === "connecting" ? "Connecting…" : "Connect the scale"}
+        </button>
+        {ble.error && <p className="text-sm text-[var(--stop)]">Couldn&apos;t connect: {ble.error}.</p>}
+        <a href="/bluetooth#scale" className="text-sm text-[var(--accent)] underline">Use the machine&apos;s scale instead (Setup)</a>
+      </div>
+    );
+  }
   if (!connected && weight == null) {
     return <p className="flex items-center gap-2 py-10 text-base text-[var(--ink)]/75"><Loader2 className="h-5 w-5 animate-spin" />Reaching the machine&apos;s scale…</p>;
   }
@@ -746,7 +761,8 @@ function HistoryTab({ brews, onDelete }: { brews: PourBrew[]; onDelete: (id: str
             <div className="grid gap-2 border-t border-[var(--ink)]/10 p-3 text-sm">
               {b.curve.length > 3 && <BrewCurve curve={b.curve} pours={b.pours} />}
               {b.tds && b.ey != null && (
-                <div className="sm:max-w-md">
+                // Tablet: the chart and its reading side by side, so the chart isn't left alone in half the card
+                <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
                   {(() => {
                     const earlier = brews.filter((o) => o.id !== b.id && o.at < b.at && o.tds && o.ey != null && sameCoffeeName(o.coffee, b.coffee)).map((o) => ({ tds: o.tds!, ey: o.ey! }));
                     const total = b.drink ? b.drink + (b.bypass ?? 0) : null;
@@ -754,7 +770,7 @@ function HistoryTab({ brews, onDelete }: { brews: PourBrew[]; onDelete: (id: str
                       <BrewChart filter target={FILTER_TARGET} shot={{ tds: b.tds!, ey: b.ey! }} past={earlier}
                         ratio={total ? total / b.dose : undefined}
                         bypass={total ? { drink: total, dose: b.dose } : undefined} bypassAdded={b.bypass ?? 0} />
-                      <div className="mt-2">
+                      <div>
                         <BrewReadingNote point={{ tds: b.tds!, ey: b.ey! }} target={FILTER_TARGET} drink={total} bypass={b.bypass ?? 0}
                           previous={earlier[0] ?? null} face={b.face ?? null} />
                       </div>

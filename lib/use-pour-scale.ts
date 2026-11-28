@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * The machine's scale, read live for pour-over (status events, ~10 a second).
+ * The scale for pour-over, read live: the machine's (status events, ~10 a
+ * second) or a Bluetooth scale chosen on Setup (lib/ble-scale.ts).
  * Read only: no tare is sent, the page keeps its own zero.
  */
 
@@ -10,16 +11,33 @@ import { connectSocket, disconnectSocket } from "./machine-socket";
 import { readingsOf } from "./station/readings";
 import { isExtracting } from "./brew-state";
 import type { Sample } from "./pour-over";
+import { onScaleStatus, onScaleWeight, scaleSource, scaleStatus, type ScaleSource, type ScaleStatus } from "./ble-scale";
 
 export function usePourScale(onSample: (s: Sample) => void) {
   const [weight, setWeight] = useState<number | null>(null);
   const [connected, setConnected] = useState(false);
   /** The machine is brewing or heating: its scale belongs to the shot */
   const [busy, setBusy] = useState(false);
+  const [source] = useState<ScaleSource>(() => (typeof window === "undefined" ? "machine" : scaleSource()));
+  const [ble, setBle] = useState<ScaleStatus>(() => scaleStatus());
   const cb = useRef(onSample);
   useEffect(() => { cb.current = onSample; }, [onSample]);
 
   useEffect(() => {
+    if (source !== "bluetooth") return;
+    let lastShown = 0;
+    const offStatus = onScaleStatus((s) => { setBle(s); setConnected(s.state === "on"); });
+    setConnected(scaleStatus().state === "on"); // eslint-disable-line react-hooks/set-state-in-effect
+    const offWeight = onScaleWeight((w) => {
+      const now = performance.now() / 1000;
+      cb.current({ t: now, w });
+      if (now - lastShown >= 0.1) { lastShown = now; setWeight(w); }
+    });
+    return () => { offStatus(); offWeight(); };
+  }, [source]);
+
+  useEffect(() => {
+    if (source === "bluetooth") return;
     let lastShown = 0;
     let lastT = performance.now() / 1000;
     let batch: number[] = [];
@@ -59,7 +77,7 @@ export function usePourScale(onSample: (s: Sample) => void) {
     }
     connectSocket(handlers).catch(() => setConnected(false));
     return () => disconnectSocket(handlers);
-  }, []);
+  }, [source]);
 
-  return { weight, connected, busy };
+  return { weight, connected, busy, source, ble };
 }

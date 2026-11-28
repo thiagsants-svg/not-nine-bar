@@ -3,7 +3,7 @@
 import type { Pour } from "@/lib/pour-over";
 import { fmtClock } from "@/lib/pour-over";
 
-export function BrewCurve({ curve, pours, target, tEnd, live = false }: {
+export function BrewCurve({ curve: full, pours, target, tEnd, live = false }: {
   curve: [number, number][];
   pours: Pour[];
   /** The recipe's plan as [s, g] points (a staircase), drawn dashed */
@@ -13,8 +13,14 @@ export function BrewCurve({ curve, pours, target, tEnd, live = false }: {
   /** Drawn as it comes in: no draw-in animation */
   live?: boolean;
 }) {
+  // A finished brew ends at its last pour (and a little after): the long flat drain and the lift
+  // that follow say nothing and squeeze the pours into the left of the chart
+  const lastPour = Math.max(0, ...pours.map((p) => p.end ?? p.start), ...(target ?? []).map((c) => c[0]));
+  const fullEnd = full.length ? full[full.length - 1][0] : 0;
+  const cut = !live && lastPour > 0 && fullEnd > lastPour + 30 ? lastPour + Math.max(20, lastPour * 0.15) : null;
+  const curve = cut != null ? full.filter(([t]) => t <= cut) : full;
   const W = 600, H = 160, L = 34, B = 18;
-  const tMax = Math.max(30, tEnd ?? 0, ...curve.map((c) => c[0]));
+  const tMax = cut ?? Math.max(30, tEnd ?? 0, ...curve.map((c) => c[0]));
   const wMax = Math.max(50, ...curve.map((c) => c[1]), ...(target ?? []).map((c) => c[1])) * 1.08;
   const x = (t: number) => L + (Math.max(0, t) / tMax) * (W - L - 6);
   const y = (w: number) => H - B - (Math.max(0, w) / wMax) * (H - B - 8);
@@ -35,7 +41,7 @@ export function BrewCurve({ curve, pours, target, tEnd, live = false }: {
         </g>
       ))}
       <text x={L} y={H - 4} fontSize="11" fill="var(--ink)" opacity=".6">0:00</text>
-      <text x={W - 6} y={H - 4} fontSize="11" textAnchor="end" fill="var(--ink)" opacity=".6">{fmtClock(tMax)}</text>
+      <text x={W - 6} y={H - 4} fontSize="11" textAnchor="end" fill="var(--ink)" opacity=".6">{cut != null ? `${fmtClock(tMax)} · brew ended ${fmtClock(fullEnd)}` : fmtClock(tMax)}</text>
       {target && target.length > 1 && (
         <path d={target.map(([t, w], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${y(w).toFixed(1)}`).join(" ")}
           fill="none" stroke="var(--ink)" strokeOpacity=".45" strokeWidth="1.5" strokeDasharray="5 4" />

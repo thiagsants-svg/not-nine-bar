@@ -91,6 +91,27 @@ export function BrewChart({ shot, past = [], target, ratio, filter = false, bypa
     return [{ r, start, end, top: b.tds > y1 }];
   });
 
+  // Labels where each line leaves the plot; one that would sit on another (or on this brew's) is left out
+  const labelAt = (end: BrewPoint, top: boolean) => ({ x: top ? sx(end.ey) : PAD.l + PW - 3, y: top ? PAD.t + 12 : sy(end.tds) - 4, top });
+  const ownText = own && shotRatio != null ? `${formatRatio(shotRatio)}${filter ? " in the cup" : ""}` : "";
+  const ownLabel = own ? (() => {
+    const at = labelAt(own.end, own.top);
+    const half = ownText.length * 2.8;
+    // Kept whole inside the plot's width
+    return at.top ? { ...at, x: Math.min(Math.max(at.x, PAD.l + half + 2), PAD.l + PW - half - 2) } : at;
+  })() : null;
+  const kept: { x: number; y: number; w: number }[] = ownLabel
+    ? [{ x: ownLabel.top ? ownLabel.x : ownLabel.x - ownText.length * 2.8, y: ownLabel.y, w: ownText.length * 5.6 }] : [];
+  const labels = lines.flatMap(({ r, end, top }) => {
+    const at = labelAt(end, top);
+    const w = formatRatio(r).length * 5.6;
+    const cx = top ? at.x : at.x - w / 2;
+    if (kept.some((k) => Math.abs(k.x - cx) < (k.w + w) / 2 + 3 && Math.abs(k.y - at.y) < 12)) return [];
+    kept.push({ x: cx, y: at.y, w });
+    return [{ r, ...at }];
+  });
+  const halo = { stroke: "var(--paper)", strokeWidth: 3, paintOrder: "stroke", strokeLinejoin: "round" } as const;
+
   const bx0 = sx(target.ey[0]), bx1 = sx(target.ey[1]);
   const by0 = sy(target.tds[1]), by1 = sy(target.tds[0]);
   const trail = shot ? [...past].reverse().concat(shot) : [...past].reverse();
@@ -181,17 +202,18 @@ export function BrewChart({ shot, past = [], target, ratio, filter = false, bypa
         </>}
       </g>
 
-      {lines.map(({ r, end, top }) => (
-        <text key={`l${r}`} x={top ? sx(end.ey) : PAD.l + PW - 3} y={top ? PAD.t + 12 : sy(end.tds) - 4}
+      {labels.map(({ r, x, y, top }) => (
+        <text key={`l${r}`} x={x} y={y} {...halo}
           textAnchor={top ? "middle" : "end"} fontSize={10} fontWeight={400}
-          fill="var(--ink)" fillOpacity={0.45}>
+          fill="var(--ink)" fillOpacity={0.55}>
           {formatRatio(r)}
         </text>
       ))}
-      {own && shotRatio != null && (
-        <text x={own.top ? sx(own.end.ey) : PAD.l + PW - 3} y={own.top ? PAD.t + 12 : sy(own.end.tds) - 4}
-          textAnchor={own.top ? "middle" : "end"} fontSize={10} fontWeight={700} fill="var(--ink)" fillOpacity={0.85}>
-          {formatRatio(shotRatio)}{filter ? " in the cup" : ""}
+      {ownLabel && (
+        <text x={ownLabel.x}
+          y={ownLabel.y} {...halo}
+          textAnchor={ownLabel.top ? "middle" : "end"} fontSize={10} fontWeight={700} fill="var(--ink)" fillOpacity={0.85}>
+          {ownText}
         </text>
       )}
       <text x={bx0 + 4} y={by0 + 13} fontSize={11} fontWeight={700} fill="var(--ink)" fillOpacity={0.75}>{target.name}</text>

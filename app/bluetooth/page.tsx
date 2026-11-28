@@ -17,6 +17,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { Bluetooth, Bot, ChevronDown, Thermometer, Trash2 } from "lucide-react";
 import { findKettle, getKettleIp, readKettle, setKettleIp, type KettleReading } from "@/lib/kettle";
 import { DifluidLink, type DifluidState } from "@/lib/difluid";
+import {
+  connectScale, disconnectScale, forgetScale, onScaleStatus, onScaleWeight, scalePairedBefore, scaleSource, scaleStatus, setScaleSource,
+  SCALE_NAMES, type ScaleSource, type ScaleStatus,
+} from "@/lib/ble-scale";
 import { bluetoothSupported, Motto80Link, type LinkState, type Motto80Reading } from "@/lib/motto80";
 
 const noSubscribe = () => () => {};
@@ -177,6 +181,47 @@ function DifluidCard() {
   );
 }
 
+/** Pour-over's scale: the machine's, or a Bluetooth one (stays connected across pages) */
+function ScaleCard() {
+  const [source, setSource] = useState<ScaleSource>("machine");
+  const [st, setSt] = useState<ScaleStatus>({ state: "off" });
+  const [paired, setPaired] = useState<string | null>(null);
+  useEffect(() => { setSource(scaleSource()); setSt(scaleStatus()); setPaired(scalePairedBefore()); }, []); // eslint-disable-line react-hooks/set-state-in-effect -- localStorage, after hydration
+  useEffect(() => onScaleStatus((s) => { setSt(s); setPaired(scalePairedBefore()); }), []);
+  useEffect(() => onScaleWeight(() => setSt(scaleStatus())), []);
+  const pick = (s: ScaleSource) => { setSource(s); setScaleSource(s); };
+  const bt = source === "bluetooth";
+  return (
+    <Card id="scale" title="Scale for pour-over" state={bt ? st.state : "on"}
+      label={bt ? undefined : "Machine's scale"}
+      hint={bt ? (st.name ?? paired ? `Bluetooth · ${st.name ?? paired}` : "Bluetooth · not paired yet") : "The Meticulous scale"}>
+      <p className="text-sm text-[var(--ink)]/70">Which scale Pour-over reads. Espresso always uses the machine&apos;s own scale.</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {(["machine", "bluetooth"] as const).map((s) => (
+          <button key={s} onClick={() => pick(s)} aria-pressed={source === s}
+            className={`h-12 rounded-md border px-3 text-base font-semibold ${source === s ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]" : "border-[var(--ink)]/20"}`}>
+            {s === "machine" ? "Machine's scale" : "Bluetooth scale"}
+          </button>
+        ))}
+      </div>
+      {bt && (
+        <>
+          <p className="mt-3 text-sm">Works with {Object.values(SCALE_NAMES).join(", ")}. <b>Not tested with a real scale yet</b>: if yours doesn&apos;t read, tell us on Discord.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button className={btn} disabled={st.state === "connecting"} onClick={() => connectScale()}>{st.state === "connecting" ? "Connecting…" : "Connect"}</button>
+            <button className={btn} onClick={() => disconnectScale()}>Disconnect</button>
+            <button className={btn} onClick={() => forgetScale()}>Forget and choose again</button>
+          </div>
+          {st.error && <p className="mt-2 text-sm text-[var(--stop)]">Couldn&apos;t connect: {st.error}.</p>}
+          <p className="mt-3 text-sm">{st.state === "on"
+            ? <>Reading <b>{st.weight != null ? `${st.weight.toFixed(1)} g` : "…"}</b> · stays connected while you go to Pour-over.</>
+            : "Only the weight is read: the app never tares it, Pour-over keeps its own zero."}</p>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function KettleCard() {
   const log = useLog();
   const add = log.add;
@@ -260,6 +305,7 @@ export default function BluetoothPage() {
       {!supported && <p className="rounded-md bg-red-600/10 p-3 text-sm">This browser has no Bluetooth for web pages. Use Chrome on Android or a computer.</p>}
       <GrinderCard />
       <DifluidCard />
+      <ScaleCard />
       <KettleCard />
       <AiReviewSetup />
     </div>
