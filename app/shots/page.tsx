@@ -11,6 +11,8 @@ import { eyReferences } from "@/lib/tds-estimate";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import Link from "next/link";
+import { loadBrews } from "@/lib/pour-over";
 import { getHistory, getHistoryLight, getShotRating, searchHistory } from "@/lib/machine-api";
 import { useRequireConnection } from "@/lib/connection-store";
 import { shotSummary } from "@/lib/coffee-history";
@@ -185,6 +187,9 @@ function ShotsContent() {
     router.push(qs ? `/shots?${qs}` : "/shots", { scroll: false });
   }
 
+  // How many pour-overs this tablet has (they're read here, after the page loads)
+  const [pourCount, setPourCount] = useState(0);
+  useEffect(() => { setPourCount(loadBrews().length); }, []); // eslint-disable-line react-hooks/set-state-in-effect
   const chip = (on: boolean) => `h-10 shrink-0 rounded-full border px-4 text-sm font-semibold active:scale-[0.97] ${
     on ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]" : "border-[var(--ink)]/25 text-[var(--ink)]/80"}`;
 
@@ -194,6 +199,12 @@ function ShotsContent() {
         <button type="button" role="tab" aria-selected={!coffee} onClick={() => go({ coffee: null, shot: null })} className={chip(!coffee)}>
           All coffees
         </button>
+        {/* The filter brews live on the Pour-over page: a way there from the espresso ones */}
+        {pourCount > 0 && (
+          <Link href="/pour-over/?tab=history" className={`${chip(false)} inline-flex shrink-0 items-center gap-1`}>
+            Pour-over <span className="font-normal opacity-70">{pourCount}</span> →
+          </Link>
+        )}
         {coffees.map((c) => (
           <button key={c.name} type="button" role="tab" aria-selected={!!coffee && sameCoffee(coffee, c.name)}
             onClick={() => go({ coffee: c.name, shot: null })} className={chip(!!coffee && sameCoffee(coffee, c.name))}>

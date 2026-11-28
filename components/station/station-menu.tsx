@@ -9,25 +9,38 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { SlidersHorizontal, Coffee, Droplet, GlassWater, History, Info, Layers, Loader2, Menu, Tablet, Target, Users, X } from "lucide-react";
+import { BookOpen, SlidersHorizontal, Coffee, Droplet, GlassWater, History, Info, Layers, Loader2, Menu, ScrollText, Tablet, Target, Users, X } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { getMachineInfo } from "@/lib/machine-api";
 import { getSavedIp } from "@/lib/connection-store";
 import { APP_NAME } from "@/lib/brand";
 import type { MachineInfo } from "@/lib/types";
 
-/** In the order of use: brewing and its records, then the other brew, setup, and the rest */
-export const PAGES = [
-  { href: "/station", label: "Station", icon: Tablet },
-  { href: "/shots", label: "Shots", icon: History },
-  { href: "/coffees", label: "Coffees", icon: Coffee },
-  { href: "/profiles", label: "Profiles", icon: Layers },
-  { href: "/stats", label: "Stats", icon: Target },
-  { href: "/pour-over", label: "Pour-over", icon: Droplet },
-  { href: "/water", label: "Water", icon: GlassWater },
-  { href: "/bluetooth", label: "Setup", icon: SlidersHorizontal },
-  { href: "/community", label: "Community", icon: Users },
-  { href: "/?about", label: "About", icon: Info },
+/** A pour-over tab asked for from the menu while the Pour-over page is already open */
+export const POUR_TAB_EVENT = "not9bar-pour-tab";
+
+interface PageLink { href: string; label: string; icon: React.ElementType; pourTab?: "brew" | "history" | "recipes" }
+
+/** The menu in three groups: espresso, pour-over, and what both share (coffees, water, setup) */
+export const MENU: { title: string; pages: PageLink[] }[] = [
+  { title: "Espresso", pages: [
+    { href: "/station", label: "Station", icon: Tablet },
+    { href: "/shots", label: "Shots", icon: History },
+    { href: "/profiles", label: "Profiles", icon: Layers },
+    { href: "/stats", label: "Stats", icon: Target },
+  ] },
+  { title: "Pour-over", pages: [
+    { href: "/pour-over/?tab=brew", label: "Brew", icon: Droplet, pourTab: "brew" },
+    { href: "/pour-over/?tab=history", label: "History", icon: ScrollText, pourTab: "history" },
+    { href: "/pour-over/?tab=recipes", label: "Recipes", icon: BookOpen, pourTab: "recipes" },
+  ] },
+  { title: "Coffee, water and setup", pages: [
+    { href: "/coffees", label: "Coffees", icon: Coffee },
+    { href: "/water", label: "Water", icon: GlassWater },
+    { href: "/bluetooth", label: "Setup", icon: SlidersHorizontal },
+    { href: "/community", label: "Community", icon: Users },
+    { href: "/?about", label: "About", icon: Info },
+  ] },
 ];
 
 /** `dot`: news not seen yet (firmware, company update), read on Community */
@@ -81,18 +94,33 @@ function StationMenu({ onClose, news }: { onClose: () => void; news: boolean }) 
           </button>
         </div>
 
-        <nav className="mt-3 grid grid-cols-2 gap-2">
-          {PAGES.map(({ href, label, icon: Icon }) => {
-            const here = href !== "/?about" && path.startsWith(href);
-            return (
-              <Link key={href} href={href} onClick={onClose} aria-current={here ? "page" : undefined}
-                className={`flex h-14 items-center gap-2.5 rounded-md border px-3 text-base font-semibold active:scale-[0.98] ${
-                  here ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]" : "border-[var(--ink)]/20"}`}>
-                <Icon className={`h-5 w-5 ${here ? "" : "text-[var(--accent)]"}`} /> {label}
-                {news && href === "/community" && <span className="ml-auto h-2.5 w-2.5 rounded-full bg-[var(--stop)]" aria-label="news" />}
-              </Link>
-            );
-          })}
+        <nav className="mt-2 space-y-3">
+          {MENU.map((group) => (
+            <div key={group.title}>
+              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--ink)]/60">{group.title}</p>
+              <div className="grid grid-cols-2 gap-2">
+                {group.pages.map(({ href, label, icon: Icon, pourTab }) => {
+                  const onPour = path.startsWith("/pour-over");
+                  const here = pourTab
+                    ? onPour && (new URLSearchParams(window.location.search).get("tab") ?? "brew") === pourTab
+                    : href !== "/?about" && path.startsWith(href);
+                  return (
+                    <Link key={href} href={href} aria-current={here ? "page" : undefined}
+                      onClick={() => {
+                        onClose();
+                        // Already on Pour-over: the page switches tab itself (the route doesn't reload)
+                        if (pourTab && onPour) window.dispatchEvent(new CustomEvent(POUR_TAB_EVENT, { detail: pourTab }));
+                      }}
+                      className={`flex h-12 items-center gap-2.5 rounded-md border px-3 text-base font-semibold active:scale-[0.98] ${
+                        here ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]" : "border-[var(--ink)]/20"}`}>
+                      <Icon className={`h-5 w-5 ${here ? "" : "text-[var(--accent)]"}`} /> {label}
+                      {news && href === "/community" && <span className="ml-auto h-2.5 w-2.5 rounded-full bg-[var(--stop)]" aria-label="news" />}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
         {ip && <div className="mt-4 rounded-md border border-[var(--ink)]/15 p-3">

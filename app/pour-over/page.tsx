@@ -8,6 +8,9 @@
  * machine; brews and recipes stay in this browser. See lib/pour-over.ts.
  */
 
+import { POUR_TAB_EVENT } from "@/components/station/station-menu";
+import { AiReviewBox } from "@/components/shots/ai-review-panel";
+import { loadBrewReview, pourReviewPrompt, saveBrewReview } from "@/lib/ai-pour-review";
 import { BrewReadingNote } from "@/components/brew-reading";
 import { FILTER_TARGET } from "@/lib/brew-control";
 import { addServer, deleteServer, loadServers, type PourServer } from "@/lib/pour-servers";
@@ -50,6 +53,24 @@ const ratioText = (water: number, dose: number) => (dose > 0 ? `1:${(water / dos
 export default function PourOverPage() {
   useRequireConnection();
   const [tab, setTab] = useState<Tab>("brew");
+  // ?tab=… (the menu, the Shots page's shortcut) opens that tab; the menu also tells an open page
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "history" || t === "recipes") setTab(t); // eslint-disable-line react-hooks/set-state-in-effect
+    const onTab = (e: Event) => {
+      const v = (e as CustomEvent<string>).detail;
+      if (v === "brew" || v === "history" || v === "recipes") setTab(v);
+    };
+    window.addEventListener(POUR_TAB_EVENT, onTab);
+    return () => window.removeEventListener(POUR_TAB_EVENT, onTab);
+  }, []);
+  // The address follows the tab, so the menu marks the right one
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (u.searchParams.get("tab") === tab) return;
+    u.searchParams.set("tab", tab);
+    window.history.replaceState(window.history.state, "", u);
+  }, [tab]);
   const [recipes, setRecipes] = useState<PourRecipe[]>(DEFAULT_RECIPES);
   const [brews, setBrews] = useState<PourBrew[]>([]);
   useEffect(() => {
@@ -746,6 +767,15 @@ function HistoryTab({ brews, onDelete }: { brews: PourBrew[]; onDelete: (id: str
                 b.bypass && `bypass ${b.bypass} g`, `${b.pours.length} pours`, b.valveClosedAt != null && steepText(b)].filter(Boolean).join(" · ")}</p>
               {(b.compass || b.dry) && <p>Taste: {[b.compass && compassText(compassTaste(b.compass), compassBody(b.compass)), b.dry && "dry finish"].filter(Boolean).join(" · ")}</p>}
               {b.notes && <p className="whitespace-pre-wrap">{b.notes}</p>}
+              {/* AI review of this brew, with up to 5 earlier brews of the same coffee */}
+              {(() => {
+                const earlier = brews.filter((o) => o.id !== b.id && o.at < b.at && sameCoffeeName(o.coffee, b.coffee)).slice(0, 5);
+                return (
+                  <AiReviewBox noun="brew" load={() => loadBrewReview(b.id)} save={(r) => saveBrewReview(b.id, r)}
+                    prompt={(language, opts) => pourReviewPrompt(b, earlier, language, opts)}
+                    sends={`Sends this brew's pours, water curve, timing, drink, TDS/EY and notes${earlier.length ? `, and ${earlier.length} earlier brew${earlier.length > 1 ? "s" : ""} of this coffee side by side` : ""}.`} />
+                );
+              })()}
               <button className="inline-flex min-h-11 w-fit items-center gap-1.5 rounded-md px-2 text-[var(--bad)]"
                 onClick={() => { if (window.confirm("Delete this brew? It can't be undone.")) onDelete(b.id); }}><Trash2 className="h-5 w-5" />Delete</button>
             </div>

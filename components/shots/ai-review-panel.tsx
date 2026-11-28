@@ -55,13 +55,34 @@ export function ReviewText({ text }: { text: string }) {
   return <div className="text-sm leading-relaxed text-[var(--ink)]/90">{out}</div>;
 }
 
+/** A shot's review */
 export function AiReviewPanel({ current, previous }: {
   current: ReviewShot;
   /** Earlier shots of the same coffee, newest first */
   previous: ReviewShot[];
 }) {
+  const n = Math.min(5, previous.length);
+  return (
+    <AiReviewBox noun="shot" load={() => loadReview(current.shot.time)} save={(r) => saveReview(current.shot.time, r)}
+      prompt={(language, opts) => reviewPrompt(current, previous.slice(0, 5), language, opts)}
+      sends={`Sends this shot's numbers, curve, profile and notes${n ? `, and ${n} earlier shot${n > 1 ? "s" : ""} of this coffee side by side` : ""}.`} />
+  );
+}
+
+/**
+ * The review box, for a shot or a pour-over: folded to one line, the settings
+ * a tap away, a question, the button, and the saved answer.
+ */
+export function AiReviewBox({ noun, load, save, prompt, sends }: {
+  noun: "shot" | "brew";
+  load: () => SavedReview | null;
+  save: (r: SavedReview) => void;
+  prompt: (language: AiSettings["language"], opts: { setup?: AiSettings["setup"]; question?: string }) => { system: string; user: string };
+  /** What a review sends, in a line */
+  sends: string;
+}) {
   const [settings, setSettings] = useState<AiSettings>(() => loadAiSettings());
-  const [saved, setSaved] = useState<SavedReview | null>(() => loadReview(current.shot.time));
+  const [saved, setSaved] = useState<SavedReview | null>(() => load());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Bumped when a key is saved or cleared, so the key status below is read again */
@@ -89,10 +110,10 @@ export function AiReviewPanel({ current, previous }: {
     setBusy(true);
     setError(null);
     try {
-      const { system, user } = reviewPrompt(current, previous.slice(0, 5), settings.language, { setup: settings.setup, question });
+      const { system, user } = prompt(settings.language, { setup: settings.setup, question });
       const text = await askAi(settings, system, user);
       const r: SavedReview = { at: reviewTime(), provider: isCustom && dest ? destinationLabel(dest) : info.name, model: modelOf(settings), text };
-      saveReview(current.shot.time, r);
+      save(r);
       setSaved(r);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -110,7 +131,7 @@ export function AiReviewPanel({ current, previous }: {
           className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left text-sm">
           <Bot className="h-4 w-4 shrink-0 text-[var(--ink)]/70" />
           <span className="font-semibold uppercase tracking-wider text-[var(--ink)]/70">AI review</span>
-          <span className="truncate text-[var(--ink)]/65">· {saved ? `saved ${new Date(saved.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "ask about this shot"}</span>
+          <span className="truncate text-[var(--ink)]/65">· {saved ? `saved ${new Date(saved.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : `ask about this ${noun}`}</span>
           <ChevronDown className={`ml-auto h-5 w-5 shrink-0 text-[var(--ink)]/60 transition-transform ${shown ? "rotate-180" : ""}`} />
         </button>
         {shown && <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
@@ -133,7 +154,7 @@ export function AiReviewPanel({ current, previous }: {
           {busy ? `Asking ${isCustom && dest ? destinationLabel(dest) : info.name.split(" ")[0]}…` : saved ? "Review again" : `Review with ${isCustom && dest ? destinationLabel(dest) : info.name.split(" ")[0]}`}
         </button>
         <p className="text-xs text-[var(--ink)]/65">
-          {busy ? "Usually 20–60 seconds." : !ready ? (isCustom ? "Set the custom server's URL and model in AI settings first." : "Paste a key in AI settings first.") : `Sends this shot's numbers, curve, profile and notes${previous.length ? `, and ${Math.min(5, previous.length)} earlier shot${previous.length > 1 ? "s" : ""} of this coffee side by side` : ""}.`}
+          {busy ? "Usually 20–60 seconds." : !ready ? (isCustom ? "Set the custom server's URL and model in AI settings first." : "Paste a key in AI settings first.") : sends}
         </p>
       </div>
       {error && <p className="mt-2 text-sm font-semibold text-[var(--accent)]">{error}</p>}
