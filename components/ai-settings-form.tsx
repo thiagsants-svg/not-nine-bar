@@ -4,7 +4,7 @@
  * The AI review's settings: which AI (or a custom server: protocol, base URL,
  * model ID), its key (kept only on this tablet, never in a backup; a custom
  * server's per origin, cleared only by its own button), the setup sent with
- * every review, the model and the language. Used on the Devices page and in
+ * every review, the model and the language. Used on the Setup page and in
  * the review panel of a shot.
  */
 

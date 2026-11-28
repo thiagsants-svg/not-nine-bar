@@ -1,14 +1,16 @@
 "use client";
 
 /**
- * Bluetooth devices: pair and test the grinder and the refractometer at any
- * time, outside the moments the Station expects them, with the full debug log
- * always on. Links opened here are closed when you leave the page, so the
- * Station (or the maker's app) can take the device again.
+ * Setup: the devices (pair and test the grinder and the refractometer at any
+ * time, outside the moments the Station expects them, with the full debug log;
+ * read the kettle on the Wi-Fi) and the AI review. Each is a card, closed, its
+ * header telling the state and what connecting will need. Links opened here
+ * are closed when you leave the page, so the Station (or the maker's app) can
+ * take the device again.
  */
 
 import { AiSettingsForm } from "@/components/ai-settings-form";
-import { loadAiSettings, saveAiSettings, type AiSettings } from "@/lib/ai";
+import { destinationLabel, destinationOf, keyFor, loadAiSettings, saveAiSettings, type AiSettings } from "@/lib/ai";
 import { getTdsPref, setTdsPref } from "@/lib/tds-pref";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Bluetooth, Bot, ChevronDown, Thermometer, Trash2 } from "lucide-react";
@@ -57,22 +59,47 @@ const btn = "min-h-11 rounded-md border border-[var(--ink)]/25 px-4 py-2 text-ba
 const STATE_LABEL: Record<string, string> = { on: "Connected", off: "Not connected", connecting: "Connecting…", lost: "Lost" };
 const stateColor = (s: string) => (s === "on" ? "bg-[var(--good)]" : s === "connecting" ? "bg-[var(--warn)]" : s === "lost" ? "bg-[var(--bad)]" : "bg-[var(--ink)]/30");
 
-function Card({ title, state, children, wifi }: { title: string; state: string; children: React.ReactNode; wifi?: boolean }) {
+/** Stays rendered when closed (a connection keeps running); the header tells the state and what to expect */
+function Card({ title, state, children, wifi, icon, label, hint, id }: {
+  title: string; state: string; children: React.ReactNode; wifi?: boolean;
+  /** Another icon (default: Bluetooth, or a thermometer for Wi-Fi) */
+  icon?: React.ReactNode;
+  /** Another status text (default: from the state) */
+  label?: string;
+  /** One line under the title, readable while closed: what connecting will need */
+  hint?: string | null;
+  id?: string;
+}) {
+  const [open, setOpen] = useState(false);
   return (
-    <section className="rounded-lg border border-[var(--ink)]/15 p-4">
-      <div className="flex items-center gap-2">
-        {wifi ? <Thermometer className="h-5 w-5 text-[var(--accent)]" /> : <Bluetooth className="h-5 w-5 text-[var(--accent)]" />}
-        <h2 className="text-lg font-bold">{title}</h2>
-        <span className="ml-auto inline-flex items-center gap-1.5 text-sm"><span className={`h-2.5 w-2.5 rounded-full ${stateColor(state)}`} />{STATE_LABEL[state] ?? state}</span>
-      </div>
-      {children}
+    <section id={id} className="rounded-lg border border-[var(--ink)]/15">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+        className="flex min-h-14 w-full items-center gap-2 px-4 py-3 text-left">
+        {icon ?? (wifi ? <Thermometer className="h-5 w-5 shrink-0 text-[var(--accent)]" /> : <Bluetooth className="h-5 w-5 shrink-0 text-[var(--accent)]" />)}
+        <span className="min-w-0 flex-1">
+          <span className="block text-lg font-bold">{title}</span>
+          {hint && <span className="block truncate text-sm text-[var(--ink)]/65">{hint}</span>}
+        </span>
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-sm"><span className={`h-2.5 w-2.5 rounded-full ${stateColor(state)}`} />{label ?? STATE_LABEL[state] ?? state}</span>
+        <ChevronDown className={`h-5 w-5 shrink-0 text-[var(--ink)]/60 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      <div hidden={!open} className="px-4 pb-4">{children}</div>
     </section>
   );
+}
+
+/** What a closed card can tell before connecting: paired before (no device list), or not yet */
+function pairedHint(key: string): string {
+  if (typeof window === "undefined") return "";
+  return localStorage.getItem(key) ? "Paired before: Connect goes straight to it (turn it on first)" : "Not paired yet: Connect opens Chrome's device list";
 }
 
 function GrinderCard() {
   const log = useLog();
   const [state, setState] = useState<LinkState>("off");
+  const [hint, setHint] = useState("");
+  // Read after the page loads, and again once a connection changes it
+  useEffect(() => { setHint(pairedHint("metbarista_grinder_access_v2")); }, [state]); // eslint-disable-line react-hooks/set-state-in-effect
   const [reading, setReading] = useState<Motto80Reading | null>(null);
   const link = useRef<Motto80Link | null>(null);
   const add = log.add;
@@ -86,7 +113,7 @@ function GrinderCard() {
   }, [add]);
   const run = (f: () => Promise<void> | void) => Promise.resolve().then(f).catch((e) => log.add(`error: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`));
   return (
-    <Card title="Grinder · BOOKOO Motto 80" state={state}>
+    <Card title="Grinder · BOOKOO Motto 80" state={state} hint={hint}>
       <div className="mt-3 flex flex-wrap gap-2">
         <button className={btn} onClick={() => run(() => link.current?.connect())}>Connect</button>
         <button className={btn} onClick={() => run(() => link.current?.disconnect())}>Disconnect</button>
@@ -117,6 +144,9 @@ function TdsPrefSwitch() {
 function DifluidCard() {
   const log = useLog();
   const [state, setState] = useState<DifluidState>("off");
+  const [hint, setHint] = useState("");
+  // Read after the page loads, and again once a connection changes it
+  useEffect(() => { setHint(pairedHint("metbarista_difluid_access")); }, [state]); // eslint-disable-line react-hooks/set-state-in-effect
   const [tds, setTds] = useState<number | null>(null);
   const link = useRef<DifluidLink | null>(null);
   const add = log.add;
@@ -131,7 +161,7 @@ function DifluidCard() {
   }, [add]);
   const run = (f: () => Promise<void> | void) => Promise.resolve().then(f).catch((e) => log.add(`error: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`));
   return (
-    <Card title="Refractometer · DiFluid R2" state={state}>
+    <Card title="Refractometer · DiFluid R2" state={state} hint={hint}>
       <div className="mt-3 flex flex-wrap gap-2">
         <button className={btn} onClick={() => run(() => link.current?.connect())}>Connect</button>
         <button className={btn} disabled={state !== "on"} onClick={() => run(() => link.current?.measure())}>Measure</button>
@@ -178,7 +208,8 @@ function KettleCard() {
   }, [watching, ip, once]);
 
   return (
-    <Card title="Kettle · Fellow Stagg EKG Pro (Wi-Fi)" state={state} wifi>
+    <Card title="Kettle · Fellow Stagg EKG Pro (Wi-Fi)" state={state} wifi
+      hint={ip.trim() ? `Address ${ip.trim()}: read when you open it` : "No address yet"}>
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-sm">Kettle address on your Wi-Fi
           <input className="w-48 rounded-md border border-[var(--ink)]/25 bg-transparent px-3 py-2" inputMode="url" autoCapitalize="off" autoCorrect="off" placeholder="192.168.1.20"
@@ -205,8 +236,8 @@ export default function BluetoothPage() {
   return (
     <div className="pt-1 space-y-4">
       <p className="text-sm text-[var(--ink)]/70">
-        Pair and test your devices at any time: the Bluetooth grinder and refractometer, and the kettle on your Wi-Fi. Everything they send is shown in the log. A device takes one connection at a time:
-        close the maker&apos;s app first. Leaving this page disconnects them, so the Station can use them again.
+        Your gear and the AI that reviews your shots. Pair and test the grinder and the refractometer any time, and read the kettle on your Wi-Fi.
+        A device takes one connection at a time: close the maker&apos;s app first. Leaving this page disconnects them, so the Station can use them again.
       </p>
       {!supported && <p className="rounded-md bg-red-600/10 p-3 text-sm">This browser has no Bluetooth for web pages. Use Chrome on Android or a computer.</p>}
       <GrinderCard />
@@ -220,20 +251,24 @@ export default function BluetoothPage() {
 /** The AI review's settings, also reachable from a shot's review panel */
 function AiReviewSetup() {
   const [settings, setSettings] = useState<AiSettings | null>(null);
+  /** Bumped when a key is saved or cleared, so the header is read again */
+  const [, setKeysVersion] = useState(0);
   // Read after the page loads (the pre-rendered page has no tablet storage)
   useEffect(() => { setSettings(loadAiSettings()); }, []); // eslint-disable-line react-hooks/set-state-in-effect
+  const dest = settings ? destinationOf(settings) : null;
+  const name = settings && dest ? destinationLabel(dest) : null;
+  const keyed = !!dest && !!keyFor(dest);
+  const ready = !!settings && (settings.provider === "custom" ? !!dest && !!settings.custom?.model.trim() : keyed);
   return (
-    <section id="ai-review" className="rounded-lg border border-[var(--ink)]/15 p-4">
-      <div className="flex items-center gap-2">
-        <Bot className="h-5 w-5 text-[var(--accent)]" />
-        <h2 className="text-lg font-semibold">AI review setup</h2>
-      </div>
-      <p className="mt-1 text-sm text-[var(--ink)]/70">Which AI reviews your shots (or your own server), its key and your setup. The review itself is on each shot&apos;s page.</p>
+    <Card id="ai-review" title="AI review" state={ready ? "on" : "off"} label={ready ? "Ready" : "Not set up"}
+      icon={<Bot className="h-5 w-5 shrink-0 text-[var(--accent)]" />}
+      hint={name ? `${name}${settings?.provider === "custom" ? (keyed ? " · key saved" : " · no key") : keyed ? " · key saved" : " · no key yet"}` : "Custom server: no URL yet"}>
+      <p className="text-sm text-[var(--ink)]/70">Which AI reviews your shots (or your own server), its key and your setup. The review itself is on each shot&apos;s page.</p>
       {settings && (
         <div className="mt-3">
-          <AiSettingsForm settings={settings} onChange={(next) => { setSettings(next); saveAiSettings(next); }} />
+          <AiSettingsForm settings={settings} onChange={(next) => { setSettings(next); saveAiSettings(next); }} onKeys={() => setKeysVersion((v) => v + 1)} />
         </div>
       )}
-    </section>
+    </Card>
   );
 }

@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bluetooth, Coffee, Droplet, GlassWater, History, Info, Layers, Loader2, Menu, Tablet, Target, Users, X } from "lucide-react";
+import { SlidersHorizontal, Coffee, Droplet, GlassWater, History, Info, Layers, Loader2, Menu, Tablet, Target, Users, X } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { getMachineInfo } from "@/lib/machine-api";
 import { getSavedIp } from "@/lib/connection-store";
@@ -25,7 +25,7 @@ export const PAGES = [
   { href: "/stats", label: "Stats", icon: Target },
   { href: "/pour-over", label: "Pour-over", icon: Droplet },
   { href: "/water", label: "Water", icon: GlassWater },
-  { href: "/bluetooth", label: "Devices", icon: Bluetooth },
+  { href: "/bluetooth", label: "Setup", icon: SlidersHorizontal },
   { href: "/community", label: "Community", icon: Users },
   { href: "/?about", label: "About", icon: Info },
 ];

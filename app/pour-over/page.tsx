@@ -205,7 +205,7 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
     setPlateaus((ps) => (ps.length && Math.abs(ps[ps.length - 1] - raw) <= 1 ? ps : [...ps.slice(-19), raw])); // eslint-disable-line react-hooks/set-state-in-effect
   }, [stage, stable, raw]);
 
-  // The kettle's temperature every 5 s, when its address is set on the Devices page (read only)
+  // The kettle's temperature every 5 s, when its address is set on the Setup page (read only)
   const [kettleTemp, setKettleTemp] = useState<number | null>(null);
   useEffect(() => {
     const ip = getKettleIp();
@@ -618,7 +618,7 @@ function ResultForm({ base, plan, past = [], onSave, onCancel, onResume }: {
   // TDS read after the bypass was added: the extraction is on the whole cup
   const ey = tds && drink ? extractionYield(tds, drink + bypass, base.dose) : null;
   const time = base.drained ?? base.seconds;
-  /** The refractometer's fields: switched on (Devices), connected, or this coffee already has readings */
+  /** The refractometer's fields: switched on (Setup), connected, or this coffee already has readings */
   const wantsTds = getTdsPref() === "yes" || difluid === "on" || difluid === "connecting" || past.length > 0 || !!tdsText;
   const verdict = tds && ey != null ? [
     ey < FILTER_EY[0] ? "under-extracted" : ey > FILTER_EY[1] ? "over-extracted" : "extraction in range",

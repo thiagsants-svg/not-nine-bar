@@ -7,7 +7,7 @@
  * tapped. With nothing else touched, one tap on a face saves and closes.
  * Notes wait behind "Add notes". The refractometer (TDS,
  * extraction) shows for those who use one: asked once here, changed on the
- * Devices page, and always shown while the DiFluid is connected.
+ * Setup page, and always shown while the DiFluid is connected.
  */
 
 import type { TdsEstimate } from "@/lib/tds-estimate";
@@ -186,7 +186,7 @@ export function ShotRating({
               <button type="button" onClick={() => answer("no")}
                 className="h-11 rounded-md border border-[var(--ink)]/25 px-4 text-sm font-semibold text-[var(--ink)]/80 active:scale-[0.97]">No</button>
             </div>
-            <p className="mt-2 text-sm text-[var(--ink)]/65">You can switch it on or off later on the Devices page.</p>
+            <p className="mt-2 text-sm text-[var(--ink)]/65">You can switch it on or off later on the Setup page.</p>
           </div>
         )}
 

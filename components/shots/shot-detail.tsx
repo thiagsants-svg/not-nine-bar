@@ -69,7 +69,7 @@ export function ShotDetail({ shot, row, pastBrews, face, onFace, onSaved, onBack
   const stages = stageSummary(shot.data ?? [], shot.profile);
   const versus = compareId ? others.find((o) => o.row.id === compareId) ?? null : null;
   const [picking, setPicking] = useState(false);
-  /** The refractometer's fields: switched on (Devices) or this shot has a reading */
+  /** The refractometer's fields: switched on (Setup) or this shot has a reading */
   const wantsTds = getTdsPref() === "yes" || s.tds != null;
   const tdsEstimate = estimateTds({ coffee: s.coffee, dose: p.dose ?? 0, ratio: p.ratio ?? null, cupWeight: s.weight, grind: p.grindUm ?? p.grindSetting ?? null, seconds: s.seconds || null, barDown: s.barDown ?? null, waterId: s.waterId ?? null, profile: s.profileName || null, temperature: p.temperature ?? null }, eyRefs);
 

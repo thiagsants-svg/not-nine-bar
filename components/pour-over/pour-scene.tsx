@@ -14,7 +14,7 @@ export function PourScene({ pouring, dripping, water, target, kettleTemp = null 
   water: number;
   /** g the brew aims for (null: free pour) */
   target: number | null;
-  /** The kettle's temperature, when it can be read (Devices page) */
+  /** The kettle's temperature, when it can be read (Setup page) */
   kettleTemp?: number | null;
 }) {
   const full = Math.max(1, target ?? Math.max(250, water * 1.2));

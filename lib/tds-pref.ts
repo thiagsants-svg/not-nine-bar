@@ -1,6 +1,6 @@
 /**
  * Whether the after-shot popup shows the refractometer (TDS, DiFluid,
- * extraction): asked once in the first popup, changed on the Devices page.
+ * extraction): asked once in the first popup, changed on the Setup page.
  * null: not asked yet. Kept on this device (and in the backup).
  */
 
