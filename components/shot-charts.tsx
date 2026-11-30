@@ -139,7 +139,7 @@ export function ShotCharts({
       )}
 
       {/* Phone upright with the console on: the chart keeps a 5:4 shape, the console takes the rest */}
-      <div className="relative min-h-0 flex-1 max-sm:portrait:group-has-[[role=log]]/sc:flex-none max-sm:portrait:group-has-[[role=log]]/sc:aspect-[5/4]">
+      <div className="relative min-h-0 flex-1 portrait:group-has-[[role=log]]/sc:flex-none portrait:group-has-[[role=log]]/sc:aspect-[5/4]">
         {data.length === 0 ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center-safe gap-2 overflow-y-auto overscroll-contain text-[var(--ink)]/35">
             {placeholder}
@@ -175,7 +175,7 @@ export function ShotCharts({
           </div>
         )}
       </div>
-      {footer && <div className="mt-2 shrink-0 max-sm:portrait:flex max-sm:portrait:min-h-0 max-sm:portrait:flex-1 max-sm:portrait:flex-col">{footer}</div>}
+      {footer && <div className="mt-2 shrink-0 portrait:flex portrait:min-h-0 portrait:flex-1 portrait:flex-col">{footer}</div>}
     </div>
   );
 }

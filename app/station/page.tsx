@@ -23,7 +23,7 @@ import { estimateTds, eyReferences, type EyReference } from "@/lib/tds-estimate"
 import { shotSummary } from "@/lib/coffee-history";
 import { useEffect, useRef, useState } from "react";
 
-const SHORT_QUERY = "(orientation: landscape) and (max-height: 520px)";
+const SHORT_QUERY = "(orientation: landscape) and (max-height: 640px)";
 import {
   ArrowUpToLine, Droplets, Flame, Heater, Loader2, Play, Scale, Square, Wind,
 } from "lucide-react";
@@ -84,6 +84,21 @@ export default function StationPage() {
   const [demo, setDemo] = useState(false);
   /** A phone on its side (same query as the `short:` CSS variant): the console moves right */
   const [short, setShort] = useState(false);
+  /**
+   * The whole Station on one screen, scaled to the device: upright, as if the
+   * screen were 660 px wide (a phone ≈ 0.62); on its side and short, as if it
+   * were 549 px tall (a phone ≈ 0.75); tablets 1.
+   */
+  const [fit, setFit] = useState(1);
+  useEffect(() => {
+    const on = () => {
+      const w = window.innerWidth, h = window.innerHeight;
+      setFit(w < h ? Math.min(1, w / 660) : window.matchMedia(SHORT_QUERY).matches ? Math.min(1, h / 549) : 1);
+    };
+    on();
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
   /** The right column's slot for the heating bars (phone on its side) */
   const [sideSlot, setSideSlot] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -421,8 +436,8 @@ export default function StationPage() {
 
   return (
     <div
-      className="fixed inset-x-0 top-0 z-[100] flex flex-col [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[var(--ink)] motion-reduce:[&_*]:animate-none gap-2 overflow-hidden max-sm:portrait:[--z:0.62] short:[--z:0.75] [zoom:var(--z)] bg-[var(--paper)] p-2.5 text-[var(--ink)] select-none sm:gap-2.5 sm:p-3 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:pr-[max(0.75rem,env(safe-area-inset-right))]"
-      style={{ height: "calc(100dvh / var(--z, 1))", ...themeStyle }}
+      className="fixed inset-x-0 top-0 z-[100] flex flex-col [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[var(--ink)] motion-reduce:[&_*]:animate-none gap-2 overflow-hidden [zoom:var(--z)] bg-[var(--paper)] p-2.5 text-[var(--ink)] select-none sm:gap-2.5 sm:p-3 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:pr-[max(0.75rem,env(safe-area-inset-right))]"
+      style={{ height: "calc(100dvh / var(--z, 1))", "--z": fit, ...themeStyle } as React.CSSProperties}
     >
       <MachineNotice notices={notices} busy={noticeBusy} onRespond={respondToNotice} />
 
@@ -528,7 +543,7 @@ export default function StationPage() {
                 );
               }
               return (
-                <div className="flex shrink-0 flex-col gap-2 max-sm:portrait:min-h-0 max-sm:portrait:flex-1 max-sm:portrait:shrink">
+                <div className="flex shrink-0 flex-col gap-2 portrait:min-h-0 portrait:flex-1 portrait:shrink">
                   {consoleOn && !short && <ShotConsole events={log.events} live={log.live}
                     canSkip={(brewing && online) || demoPour !== null} skipBusy={busy === "continue"}
                     onSkip={skipStage} />}
