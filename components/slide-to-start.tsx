@@ -19,7 +19,7 @@ export function SlideToStart({
 }) {
   const track = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ startX: number; max: number } | null>(null);
+  const drag = useRef<{ startX: number; max: number; z: number } | null>(null);
   const [x, setX] = useState(0);
   const [dragging, setDragging] = useState(false);
   /** Travel of the knob, measured when a drag starts */
@@ -49,13 +49,16 @@ export function SlideToStart({
           if (disabled) return;
           try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* keeps working without capture */ }
           const m = max();
-          drag.current = { startX: e.clientX - x, max: m };
+          // The finger moves in screen pixels; on a phone the Station is shrunk (CSS zoom)
+          const t = track.current;
+          const z = t && t.offsetWidth ? t.getBoundingClientRect().width / t.offsetWidth : 1;
+          drag.current = { startX: e.clientX - x * z, max: m, z: z > 0 ? z : 1 };
           setSpan(m);
           setDragging(true);
         }}
         onPointerMove={(e) => {
           if (!drag.current) return;
-          setX(Math.min(drag.current.max, Math.max(0, e.clientX - drag.current.startX)));
+          setX(Math.min(drag.current.max, Math.max(0, (e.clientX - drag.current.startX) / drag.current.z)));
         }}
         onPointerUp={(e) => {
           const d = drag.current;
@@ -63,7 +66,7 @@ export function SlideToStart({
           setDragging(false);
           setX(0);
           // Where the finger was let go (not the last drawn position: a fast swipe skips frames)
-          if (d && d.max > 0 && e.clientX - d.startX >= d.max * 0.9) onConfirm();
+          if (d && d.max > 0 && (e.clientX - d.startX) / d.z >= d.max * 0.85) onConfirm();
         }}
         onPointerCancel={() => { drag.current = null; setDragging(false); setX(0); }}
         className={`absolute left-1 top-1/2 flex aspect-square h-[min(calc(100%-8px),76px)] cursor-grab items-center justify-center rounded-md bg-[var(--ink)] text-[var(--primary)] shadow-md ${
