@@ -85,7 +85,7 @@ export function RecentShots({
     : null;
 
   return (
-    <div className="flex h-full w-full flex-col text-left text-[var(--ink)]">
+    <div className="flex min-h-full w-full shrink-0 flex-col text-left text-[var(--ink)]">
       {/* Temperature, one line */}
       <div className="flex shrink-0 items-baseline gap-2 border-b border-[var(--ink)]/20 pb-2">
         <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink)]/70">{TEMP_LABEL}</span>

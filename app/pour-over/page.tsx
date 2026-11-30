@@ -132,6 +132,8 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   const [brewer, setBrewer] = useState(0);
   const [dose, setDose] = useState(0);
   const [typedDose, setTypedDose] = useState("");
+  /** The prep screen's Tare: the page's own zero (nothing is sent to the scale) */
+  const [tareAt, setTareAt] = useState<number | null>(null);
   /** Raw scale reading that means "no water yet" */
   const [zero, setZero] = useState(0);
   const [det, setDet] = useState<Detector>(newDetector);
@@ -254,7 +256,7 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   }, [stage, det.t0, kettleTemp, recipe?.valve?.closeAt]);
 
   const reset = () => {
-    setStage("setup"); setDet(newDetector()); setAll([]); setEndAt(null); setDrink(null); setTypedDose("");
+    setStage("setup"); setDet(newDetector()); setAll([]); setEndAt(null); setDrink(null); setTypedDose(""); setTareAt(null);
     setOffset(0); setLiftSince(null); setDrainedAt(null); setKettleAtStart(null);
     setValveClosedAt(null); setValveOpenedAt(null); setAssist(null); setAssistPause(null);
   };
@@ -391,8 +393,15 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   }
 
   if (stage === "prep") {
-    // The coffee: from the last steady reading below the current one (the rinsed setup put back) to now
-    const before = [...plateaus].reverse().find((p) => raw - p > 1);
+    // The coffee: from where the weight last started rising to now. Coffee spooned in with pauses
+    // leaves steady readings on the way up, so walk back while each one is lower than the next
+    // (the rinse draining and the server being emptied only ever take weight off)
+    // (the steady reading of now is `raw` itself)
+    const ps = [...(plateaus.length && Math.abs(plateaus[plateaus.length - 1] - raw) <= 1 ? plateaus.slice(0, -1) : plateaus), raw];
+    let k = ps.length - 1;
+    while (k > 0 && ps[k] - ps[k - 1] > 1 && raw - ps[k - 1] <= 80) k--;
+    // Tared by hand: the coffee is what came after the tap
+    const before = tareAt != null ? tareAt : k < ps.length - 1 ? ps[k] : undefined;
     const coffee = before != null && raw - before >= MIN_DOSE && raw - before <= 80 ? raw - before : null;
     const typed = Number(typedDose.replace(",", "."));
     const start = () => {
@@ -410,11 +419,16 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
         {coffee != null
           ? <p className="text-6xl font-extrabold tabular-nums tracking-tight">{coffee.toFixed(1)}<span className="ml-2 text-2xl text-[var(--ink)]/60">g coffee</span></p>
           : <p className="text-lg text-[var(--ink)]/75">The coffee is weighed when you pour it in.</p>}
+        <div className="flex items-center gap-3">
+          <p className="text-sm tabular-nums text-[var(--ink)]/65">Scale now: {(Math.abs(raw - (tareAt ?? 0)) < 0.05 ? 0 : raw - (tareAt ?? 0)).toFixed(1)} g{stable ? "" : " · settling…"}</p>
+          {/* Habit from every coffee scale: zeroes this page only, the machine's scale is left alone */}
+          <button className={`${ghost} min-h-11 px-5`} onClick={() => setTareAt(raw)}>Tare</button>
+        </div>
         <label className="grid gap-1 text-sm">Weighed it elsewhere? Type the dose (g)
           <input className={`${input} sm:max-w-[10rem]`} inputMode="decimal" value={typedDose} onChange={(e) => setTypedDose(e.target.value)} placeholder="e.g. 15" />
         </label>
         <div className="flex gap-2">
-          <button className={ghost} onClick={() => setStage("setup")}>Back</button>
+          <button className={ghost} onClick={() => { setTareAt(null); setStage("setup"); }}>Back</button>
           <button className={`${primary} flex-1`} onClick={start} disabled={!(typed >= MIN_DOSE || (stable && coffee != null))}>Ready to pour</button>
         </div>
         <p className="text-sm text-[var(--ink)]/65">Nothing is sent to the machine: this page keeps its own zero.</p>

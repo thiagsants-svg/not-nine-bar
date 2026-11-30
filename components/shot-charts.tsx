@@ -139,7 +139,7 @@ export function ShotCharts({
 
       <div className="relative min-h-0 flex-1">
         {data.length === 0 ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[var(--ink)]/35">
+          <div className="absolute inset-0 flex flex-col items-center justify-center-safe gap-2 overflow-y-auto overscroll-contain text-[var(--ink)]/35">
             {placeholder}
           </div>
         ) : (
