@@ -23,7 +23,7 @@ export function SmallButton({
 }) {
   return (
     <button onClick={onClick} disabled={disabled} title={active ? "Preheating. Tap to stop." : undefined}
-      className={`flex h-14 flex-col items-center justify-center gap-1 rounded-md border text-sm font-semibold transition-all active:scale-95 disabled:opacity-30 ${
+      className={`flex h-14 short:h-16 flex-col items-center justify-center gap-1 rounded-md border text-sm font-semibold transition-all active:scale-95 disabled:opacity-30 ${
         active
           ? "border-[var(--ink)]/30 bg-[var(--ink)]/[0.06] text-[var(--accent)]"
           : "border-[var(--ink)]/20 bg-transparent text-[var(--ink)]/80"

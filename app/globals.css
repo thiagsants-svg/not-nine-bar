@@ -3,6 +3,12 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* A phone on its side (the Station's SHORT_QUERY) */
+@custom-variant short {
+  @media (orientation: landscape) and (max-height: 520px) {
+    @slot;
+  }
+}
 
 /* Safe area padding for iPhone notch/home bar */
 @layer utilities {

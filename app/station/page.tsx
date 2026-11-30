@@ -22,6 +22,8 @@ import { DEMO_PROFILE } from "@/lib/demo-shot";
 import { estimateTds, eyReferences, type EyReference } from "@/lib/tds-estimate";
 import { shotSummary } from "@/lib/coffee-history";
 import { useEffect, useRef, useState } from "react";
+
+const SHORT_QUERY = "(orientation: landscape) and (max-height: 520px)";
 import {
   ArrowUpToLine, Droplets, Flame, Heater, Loader2, Play, Scale, Square, Wind,
 } from "lucide-react";
@@ -80,6 +82,17 @@ export default function StationPage() {
 
   const [targetWeight, setTargetWeight] = useState<number | null>(null);
   const [demo, setDemo] = useState(false);
+  /** A phone on its side (same query as the `short:` CSS variant): the console moves right */
+  const [short, setShort] = useState(false);
+  /** The right column's slot for the heating bars (phone on its side) */
+  const [sideSlot, setSideSlot] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const q = window.matchMedia(SHORT_QUERY);
+    const on = () => setShort(q.matches);
+    on();
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
   const [demoEnd, setDemoEnd] = useState<ShotPoint | null>(null);
   const [demoHeat, setDemoHeat] = useState(false);
   /** /station/?demo=purge: the piston going down and back up, without the machine */
@@ -396,9 +409,19 @@ export default function StationPage() {
   );
 
 
+  // Stage log: the loaded profile (same id as its base) or the chosen one
+  const consoleLog = data.length === 0 ? null : stageLog(data,
+    demo ? DEMO_PROFILE : profiles.find((x) => x.id === status?.id) ?? baseProfile,
+    brewing || demoPour !== null, skipMarks.first === data[0] ? skipMarks.marks : []);
+  const skipStage = () => {
+    // Same as the dial's "Skip this step": the machine's continue
+    setSkipMarks((m) => ({ first: data[0], marks: [...(m.first === data[0] ? m.marks : []), data[data.length - 1].t] }));
+    if (brewing) void run("continue");
+  };
+
   return (
     <div
-      className="fixed inset-x-0 top-0 z-[100] flex flex-col [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[var(--ink)] motion-reduce:[&_*]:animate-none gap-2 overflow-hidden max-sm:portrait:[--z:0.62] [zoom:var(--z)] bg-[var(--paper)] p-2.5 text-[var(--ink)] select-none sm:gap-2.5 sm:p-3 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:pr-[max(0.75rem,env(safe-area-inset-right))]"
+      className="fixed inset-x-0 top-0 z-[100] flex flex-col [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[var(--ink)] motion-reduce:[&_*]:animate-none gap-2 overflow-hidden max-sm:portrait:[--z:0.62] short:[--z:0.75] [zoom:var(--z)] bg-[var(--paper)] p-2.5 text-[var(--ink)] select-none sm:gap-2.5 sm:p-3 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:pr-[max(0.75rem,env(safe-area-inset-right))]"
       style={{ height: "calc(100dvh / var(--z, 1))", ...themeStyle }}
     >
       <MachineNotice notices={notices} busy={noticeBusy} onRespond={respondToNotice} />
@@ -456,14 +479,18 @@ export default function StationPage() {
                 <p className="text-xs tabular-nums text-[var(--ink)]/65">in cup {grav.toFixed(1)} g/s</p>
               )}
             </div>
-            <div className="relative h-[76px] shrink-0 self-end overflow-hidden" style={{ aspectRatio: CUP_ASPECT }}>{glass}</div>
+            {!short && <div className="relative h-[76px] shrink-0 self-end overflow-hidden" style={{ aspectRatio: CUP_ASPECT }}>{glass}</div>}
           </div>
           <Readout label="Flow" value={fmt(sensors.flow)} unit="ml/s" color={COLORS.flow} />
           {/* Gauge: temperature while heating, pressure otherwise */}
-          {tempView ? (
+          {tempView && short ? (
+            <Readout label="Temperature" value={fmt(demoHeat ? heatSamples[heatSamples.length - 1]?.temp : sensors.temp)} unit="°C" color="var(--heat)" />
+          ) : tempView ? (
             <TemperatureGauge
               value={demoHeat ? heatSamples[heatSamples.length - 1]?.temp : sensors.temp}
               target={tempTarget ?? setTemp} />
+          ) : short ? (
+            <Readout label="Pressure" value={fmt(sensors.pressure)} unit="bar" color={COLORS.pressure} />
           ) : (
             <PressureGauge value={sensors.pressure} color={COLORS.pressure} />
           )}
@@ -483,10 +510,8 @@ export default function StationPage() {
             showTemps={false}
             footer={(() => {
               if (tempView || data.length === 0) return null;
-              // Stage log: the loaded profile (same id as its base) or the chosen one
               const running = brewing || demoPour !== null;
-              const prof = demo ? DEMO_PROFILE : profiles.find((x) => x.id === status?.id) ?? baseProfile;
-              const log = stageLog(data, prof, running, skipMarks.first === data[0] ? skipMarks.marks : []);
+              const log = consoleLog!;
               let done = null;
               if (!running) {
                 const last = data[data.length - 1];
@@ -504,13 +529,9 @@ export default function StationPage() {
               }
               return (
                 <div className="flex shrink-0 flex-col gap-2">
-                  {consoleOn && <ShotConsole events={log.events} live={log.live}
+                  {consoleOn && !short && <ShotConsole events={log.events} live={log.live}
                     canSkip={(brewing && online) || demoPour !== null} skipBusy={busy === "continue"}
-                    onSkip={() => {
-                      // Same as the dial's "Skip this step": the machine's continue
-                      setSkipMarks((m) => ({ first: data[0], marks: [...(m.first === data[0] ? m.marks : []), data[data.length - 1].t] }));
-                      if (brewing) void run("continue");
-                    }} />}
+                    onSkip={skipStage} />}
                   {done}
                 </div>
               );
@@ -539,6 +560,7 @@ export default function StationPage() {
                         : "Tap Brew when you're ready")
                     : "Prep the puck and cup"}
                   samples={heatSamples}
+                  side={short ? sideSlot : null}
                   target={tempTarget ?? setTemp}
                   current={heatSamples[heatSamples.length - 1]?.temp ?? sensors.temp ?? null}
                 />
@@ -562,7 +584,7 @@ export default function StationPage() {
         </div>
 
         {/* Controls */}
-        <div className={`grid min-h-0 gap-2 sm:gap-2.5 ${stopQuiet ? "grid-cols-[4fr_1fr]" : "grid-cols-[2fr_1fr]"} grid-rows-[auto_auto_auto] landscape:col-start-2 landscape:row-start-1 landscape:row-span-2 landscape:grid-cols-1 landscape:grid-rows-[auto_minmax(0,1fr)_auto_auto]`}>
+        <div className={`grid min-h-0 gap-2 sm:gap-2.5 ${stopQuiet ? "grid-cols-[4fr_1fr]" : "grid-cols-[2fr_1fr]"} grid-rows-[auto_auto_auto] landscape:col-start-2 landscape:row-start-1 landscape:row-span-2 landscape:grid-cols-1 landscape:grid-rows-[auto_minmax(0,1fr)_auto_auto] short:grid-cols-2 ${short && consoleOn && consoleLog ? "short:grid-rows-[minmax(0,1fr)_auto_auto_auto]" : "short:grid-rows-[auto_minmax(0,1fr)_auto_auto]"}`}>
           {/* While heating and during the shot the recipe can't change: one line, and the chart gets the room */}
           {brewing || demo || (tempView && !preheating) ? (
             <RecipeSummary profile={baseProfile?.name ?? null} recipe={recipe}
@@ -586,35 +608,47 @@ export default function StationPage() {
           {/* Start heating: slide, so a stray tap can't start the machine. Brew stays a tap (wet hands slide badly). */}
           {mainAction === "load" && busy === null ? (
             <SlideToStart label="Slide to heat" hint={mainHint} onConfirm={startShot}
-              className={`${stopFirst ? "order-3" : "order-2"} min-h-[84px] landscape:h-24 landscape:min-h-0 landscape:self-end`} />
+              className={`${stopFirst ? "order-3" : "order-2"} min-h-[84px] landscape:h-24 landscape:min-h-0 landscape:self-end short:order-3 short:h-14`} />
           ) : (
           <button
             onClick={() => mainAction === "load" ? startShot() : mainAction && run(mainAction)}
             disabled={!mainAction || busy !== null}
-            className={`${stopFirst ? "order-3" : "order-2"} flex min-h-[84px] landscape:min-h-[56px] flex-col items-center justify-center gap-1 rounded-md transition-all active:scale-[0.98] disabled:active:scale-100 ${toneClass}`}
+            className={`${stopFirst ? "order-3" : "order-2"} short:order-3 short:self-end flex min-h-[84px] landscape:min-h-[56px] short:h-16 short:min-h-0 short:py-1 flex-col items-center justify-center gap-1 rounded-md transition-all active:scale-[0.98] disabled:active:scale-100 ${toneClass}`}
           >
             <span className="flex items-center gap-2.5">
               {busy !== null && busy === mainAction
                 ? <Loader2 className="h-7 w-7 animate-spin" />
                 : <MainIcon className={`h-7 w-7 ${tone === "heat" ? "animate-pulse" : ""} ${MainIcon === Loader2 ? "animate-spin" : ""}`}
                     fill={MainIcon === Play ? "currentColor" : "none"} />}
-              <span className="text-3xl font-bold">{mainLabel}</span>
+              <span className="text-3xl font-bold short:text-2xl">{mainLabel}</span>
             </span>
-            {mainHint && <span className="text-sm font-medium opacity-75">{mainHint}</span>}
+            {mainHint && <span className="text-sm font-medium opacity-75 short:text-xs">{mainHint}</span>}
           </button>
           )}
 
           <button
             onClick={() => run("stop")}
             disabled={!!status && idle}
-            className={`${stopFirst ? "order-2 min-h-[84px] text-3xl" : stopQuiet ? "order-3 min-h-11 text-base" : "order-3 min-h-[56px]"} flex items-center justify-center gap-2.5 rounded-md border-2 border-[var(--stop)] bg-transparent text-xl font-bold text-[var(--stop)] active:scale-[0.98] disabled:opacity-30`}
+            className={`short:order-4 short:self-end short:h-16 short:min-h-0 short:text-xl ${stopFirst ? "order-2 min-h-[84px] text-3xl" : stopQuiet ? "order-3 min-h-11 text-base" : "order-3 min-h-[56px]"} flex items-center justify-center gap-2.5 rounded-md border-2 border-[var(--stop)] bg-transparent text-xl font-bold text-[var(--stop)] active:scale-[0.98] disabled:opacity-30`}
           >
             {busy === "stop" ? <Loader2 className="h-6 w-6 animate-spin" /> : <Square className="h-5 w-5" fill="currentColor" />}
             Stop
           </button>
 
+          {/* Phone on its side: the stage log here, the chart keeps the left side */}
+          {short && consoleOn && consoleLog && (
+            <div className="order-0 col-span-2 flex min-h-0 flex-col overflow-hidden [&>div]:flex [&>div]:min-h-0 [&>div]:flex-1 [&>div]:shrink [&>div]:flex-col [&_[role=log]]:max-h-none [&_[role=log]]:flex-1">
+              <ShotConsole events={consoleLog.events} live={consoleLog.live}
+                canSkip={(brewing && online) || demoPour !== null} skipBusy={busy === "continue"}
+                onSkip={skipStage} />
+            </div>
+          )}
+
+          {/* Phone on its side, heating: the water and Bar down bars land here */}
+          {short && tempView && <div ref={setSideSlot} className="order-5 short:order-2 col-span-2 min-h-0 min-w-0 overflow-hidden" />}
+
           {/* Same controls as the machine's own web UI */}
-          <div className="order-4 grid grid-cols-4 gap-2 portrait:col-span-2">
+          <div className="order-4 grid grid-cols-4 gap-2 portrait:col-span-2 short:order-6 short:col-span-2 short:self-end">
             <SmallButton icon={Scale} label="Tare" busy={busy === "tare"}
               // Not during the shot: zeroing the scale mid-shot would throw the weight stop off
               disabled={!online || busy !== null || brewing} onClick={() => run("tare")} />

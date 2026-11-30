@@ -4,7 +4,7 @@
  * The Station's offline previews (no machine): /station/?demo shows a finished
  * shot, ?demo=pour plays it in real time, ?demo=heat the heating view,
  * ?demo=purge the piston going down and back up, ?demo=rate / purge-rate the
- * rating popup. Kept out of the Station page; the page owns the state, these
+ * rating popup, ?demo=idle the resting screen. Kept out of the Station page; the page owns the state, these
  * fill and play it.
  */
 
@@ -22,6 +22,8 @@ export function applyDemo(demoParam: string | null, s: {
   setSetTemp: Set<number | null>; setTargetWeight: Set<number | null>; setData: Set<ShotPoint[]>; setElapsed: Set<number>;
 }): void {
   if (demoParam === null) return;
+  // ?demo=idle: the resting screen (last shots, recipe), nothing playing
+  if (demoParam === "idle") return;
   if (demoParam === "purge" || demoParam === "purge-rate") { s.setDemoPurge("purge"); return; }
   if (demoParam === "heat") {
     s.setDemoHeat(true);

@@ -14,6 +14,7 @@
  */
 
 import { memo, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { HeatBar } from "@/components/station/heat-bar";
 import { TEMP_LABEL } from "@/lib/station/readings";
 import { BAR_DOWN_MARGIN, barDownState, waterLeft } from "@/lib/heat-log";
@@ -350,7 +351,7 @@ export const HEAT_SENSORS: { key: keyof HeatPoint; label: string; color: string 
  * climbing toward the target line.
  */
 export const HeatingProgress = memo(function HeatingProgress({
-  samples, target, current, title = "Heating", titleColor = "var(--heat)", hint = "Prep the puck and cup", clock = false,
+  samples, target, current, title = "Heating", titleColor = "var(--heat)", hint = "Prep the puck and cup", clock = false, side = null,
 }: {
   samples: HeatPoint[];
   target: number | null;
@@ -360,6 +361,8 @@ export const HeatingProgress = memo(function HeatingProgress({
   hint?: string;
   /** x is epoch seconds: show a rolling window labelled with the time of day */
   clock?: boolean;
+  /** A phone on its side: the bars go here (the Station's right column), the curves keep the left */
+  side?: HTMLElement | null;
 }) {
   /** Every group sensor on the chart (the default), or just the water and the Bar down (kept on this tablet) */
   const [allSensors, setAllSensors] = useState(true);
@@ -386,7 +389,8 @@ export const HeatingProgress = memo(function HeatingProgress({
     <div className="flex h-full w-full flex-col gap-2 p-1">
       <p className="text-sm font-medium uppercase tracking-wider" style={{ color: titleColor }}>{title}</p>
       {/* Water and group on their way, how long is left from how fast each has been climbing */}
-      {target != null ? (
+      {(() => {
+        const bars = (target != null ? (
         <div className="flex flex-col gap-2">
           <HeatBar label="Water" value={current} start={typeof first?.temp === "number" ? first.temp : null} goal={target}
             ready={waterReady} note={waterReady ? "ready" : waterSecs != null ? minutes(waterSecs) : null} />
@@ -398,9 +402,10 @@ export const HeatingProgress = memo(function HeatingProgress({
         </div>
       ) : (
         <p className="text-6xl font-extrabold tracking-tighter text-[var(--ink)]">{current != null ? current.toFixed(1) : "—"}<span className="ml-2 text-2xl text-[var(--ink)]/65">°C</span></p>
-      )}
-      {/* Legend, and the switch for the other group sensors */}
-      {present.length > 1 && <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      ));
+        // Legend, and the switch for the other group sensors
+        const legend = (
+      present.length > 1 ? <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {shown.map((s) => (
           <span key={s.key} className="inline-flex items-baseline gap-1.5 text-sm">
             <span className="h-2 w-2 self-center rounded-full" style={{ backgroundColor: s.color }} />
@@ -415,7 +420,9 @@ export const HeatingProgress = memo(function HeatingProgress({
             }} />
           All sensors
         </label>
-      </div>}
+      </div> : null);
+        return side ? <>{createPortal(<div className="flex flex-col gap-2">{bars}{legend}</div>, side)}</> : <>{bars}{legend}</>;
+      })()}
       <div className="relative min-h-0 flex-1">
         {samples.length > 1 && (
           <ResponsiveContainer width="100%" height="100%">
