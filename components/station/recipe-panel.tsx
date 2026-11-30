@@ -53,7 +53,7 @@ export function RecipePanel({
   // The temperature the profile was designed for, shown when the recipe runs it at another
   const profileTemp = Number.isFinite(Number(base?.temperature)) ? Math.round(Number(base?.temperature)) : null;
   return (
-    <div className="order-1 portrait:col-span-2 short:col-span-2 space-y-2 short:space-y-1.5 border-t-2 border-[var(--ink)] pt-2.5">
+    <div className="order-1 portrait:col-span-2 short:col-span-2 short:min-h-0 short:overflow-y-auto space-y-2 short:space-y-1.5 border-t-2 border-[var(--ink)] pt-2.5">
       <ProfilePicker
         profiles={profiles}
         selected={base}

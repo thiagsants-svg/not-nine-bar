@@ -584,7 +584,7 @@ export default function StationPage() {
         </div>
 
         {/* Controls */}
-        <div className={`grid min-h-0 gap-2 sm:gap-2.5 ${stopQuiet ? "grid-cols-[4fr_1fr]" : "grid-cols-[2fr_1fr]"} grid-rows-[auto_auto_auto] landscape:col-start-2 landscape:row-start-1 landscape:row-span-2 landscape:grid-cols-1 landscape:grid-rows-[auto_minmax(0,1fr)_auto_auto] short:grid-cols-2 ${short && consoleOn && consoleLog ? "short:grid-rows-[minmax(0,1fr)_auto_auto_auto]" : "short:grid-rows-[auto_minmax(0,1fr)_auto_auto]"}`}>
+        <div className={`grid min-h-0 gap-2 sm:gap-2.5 ${stopQuiet ? "grid-cols-[4fr_1fr]" : "grid-cols-[2fr_1fr]"} grid-rows-[auto_auto_auto] landscape:col-start-2 landscape:row-start-1 landscape:row-span-2 landscape:grid-cols-1 landscape:grid-rows-[auto_minmax(0,1fr)_auto_auto] short:grid-cols-2 ${short && consoleOn && consoleLog ? "short:grid-rows-[minmax(0,1fr)_auto_auto_auto]" : "short:grid-rows-[minmax(0,auto)_minmax(0,1fr)_auto_auto]"}`}>
           {/* While heating and during the shot the recipe can't change: one line, and the chart gets the room */}
           {brewing || demo || (tempView && !preheating) ? (
             <RecipeSummary profile={baseProfile?.name ?? null} recipe={recipe}
@@ -608,12 +608,12 @@ export default function StationPage() {
           {/* Start heating: slide, so a stray tap can't start the machine. Brew stays a tap (wet hands slide badly). */}
           {mainAction === "load" && busy === null ? (
             <SlideToStart label="Slide to heat" hint={mainHint} onConfirm={startShot}
-              className={`${stopFirst ? "order-3" : "order-2"} min-h-[84px] landscape:h-24 landscape:min-h-0 landscape:self-end short:order-3 short:h-14`} />
+              className={`${stopFirst ? "order-3" : "order-2"} min-h-[84px] landscape:h-24 landscape:min-h-0 landscape:self-end short:order-3 short:row-start-3 short:self-auto short:h-16`} />
           ) : (
           <button
             onClick={() => mainAction === "load" ? startShot() : mainAction && run(mainAction)}
             disabled={!mainAction || busy !== null}
-            className={`${stopFirst ? "order-3" : "order-2"} short:order-3 short:self-end flex min-h-[84px] landscape:min-h-[56px] short:h-16 short:min-h-0 short:py-1 flex-col items-center justify-center gap-1 rounded-md transition-all active:scale-[0.98] disabled:active:scale-100 ${toneClass}`}
+            className={`${stopFirst ? "order-3" : "order-2"} short:order-3 short:row-start-3 flex min-h-[84px] landscape:min-h-[56px] short:h-16 short:min-h-0 short:py-1 flex-col items-center justify-center gap-1 rounded-md transition-all active:scale-[0.98] disabled:active:scale-100 ${toneClass}`}
           >
             <span className="flex items-center gap-2.5">
               {busy !== null && busy === mainAction
@@ -629,7 +629,7 @@ export default function StationPage() {
           <button
             onClick={() => run("stop")}
             disabled={!!status && idle}
-            className={`short:order-4 short:self-end short:h-16 short:min-h-0 short:text-xl ${stopFirst ? "order-2 min-h-[84px] text-3xl" : stopQuiet ? "order-3 min-h-11 text-base" : "order-3 min-h-[56px]"} flex items-center justify-center gap-2.5 rounded-md border-2 border-[var(--stop)] bg-transparent text-xl font-bold text-[var(--stop)] active:scale-[0.98] disabled:opacity-30`}
+            className={`short:order-4 short:row-start-3 short:h-16 short:min-h-0 short:text-xl ${stopFirst ? "order-2 min-h-[84px] text-3xl" : stopQuiet ? "order-3 min-h-11 text-base" : "order-3 min-h-[56px]"} flex items-center justify-center gap-2.5 rounded-md border-2 border-[var(--stop)] bg-transparent text-xl font-bold text-[var(--stop)] active:scale-[0.98] disabled:opacity-30`}
           >
             {busy === "stop" ? <Loader2 className="h-6 w-6 animate-spin" /> : <Square className="h-5 w-5" fill="currentColor" />}
             Stop
@@ -645,10 +645,10 @@ export default function StationPage() {
           )}
 
           {/* Phone on its side, heating: the water and Bar down bars land here */}
-          {short && tempView && <div ref={setSideSlot} className="order-5 short:order-2 col-span-2 min-h-0 min-w-0 overflow-hidden" />}
+          {short && tempView && <div ref={setSideSlot} className="order-5 short:order-2 short:row-start-2 col-span-2 min-h-0 min-w-0 overflow-hidden" />}
 
           {/* Same controls as the machine's own web UI */}
-          <div className="order-4 grid grid-cols-4 gap-2 portrait:col-span-2 short:order-6 short:col-span-2 short:self-end">
+          <div className="order-4 grid grid-cols-4 gap-2 portrait:col-span-2 short:order-6 short:col-span-2 short:row-start-4">
             <SmallButton icon={Scale} label="Tare" busy={busy === "tare"}
               // Not during the shot: zeroing the scale mid-shot would throw the weight stop off
               disabled={!online || busy !== null || brewing} onClick={() => run("tare")} />
