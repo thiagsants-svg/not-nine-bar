@@ -51,8 +51,8 @@ export function ShotConsole({ events, live, onSkip, skipBusy, canSkip }: {
   if (!events.length) return null;
 
   return (
-    <div className="shrink-0 overflow-hidden rounded-md border border-[var(--ink)]/25 bg-[var(--ink)]/[0.05] font-mono text-[13px] leading-snug text-[var(--ink)]">
-      <div ref={boxRef} role="log" aria-label="Stage log" className="max-h-[6.2rem] overflow-y-auto px-3 py-1.5">
+    <div className="shrink-0 max-sm:portrait:flex max-sm:portrait:min-h-0 max-sm:portrait:flex-1 max-sm:portrait:shrink max-sm:portrait:flex-col overflow-hidden rounded-md border border-[var(--ink)]/25 bg-[var(--ink)]/[0.05] font-mono text-[13px] leading-snug text-[var(--ink)]">
+      <div ref={boxRef} role="log" aria-label="Stage log" className="max-h-[6.2rem] max-sm:portrait:max-h-none max-sm:portrait:min-h-[4rem] max-sm:portrait:flex-1 overflow-y-auto px-3 py-1.5">
         {events.map((e, i) => (
           <div key={i}>
             <p className="truncate">

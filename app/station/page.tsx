@@ -528,7 +528,7 @@ export default function StationPage() {
                 );
               }
               return (
-                <div className="flex shrink-0 flex-col gap-2">
+                <div className="flex shrink-0 flex-col gap-2 max-sm:portrait:min-h-0 max-sm:portrait:flex-1 max-sm:portrait:shrink">
                   {consoleOn && !short && <ShotConsole events={log.events} live={log.live}
                     canSkip={(brewing && online) || demoPour !== null} skipBusy={busy === "continue"}
                     onSkip={skipStage} />}

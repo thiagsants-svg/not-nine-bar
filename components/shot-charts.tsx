@@ -110,7 +110,7 @@ export function ShotCharts({
   ];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col border-t-2 border-[var(--ink)] pt-2">
+    <div className="group/sc flex min-h-0 flex-1 flex-col border-t-2 border-[var(--ink)] pt-2">
       <div className={`${data.length ? "flex" : "hidden"} shrink-0 flex-wrap items-baseline gap-x-5 gap-y-1 px-1 pb-1`}>
         {header.map((i) => (
           <span key={i.label} className="inline-flex items-baseline gap-1.5">
@@ -138,7 +138,8 @@ export function ShotCharts({
         </div>
       )}
 
-      <div className="relative min-h-0 flex-1">
+      {/* Phone upright with the console on: the chart keeps a 5:4 shape, the console takes the rest */}
+      <div className="relative min-h-0 flex-1 max-sm:portrait:group-has-[[role=log]]/sc:flex-none max-sm:portrait:group-has-[[role=log]]/sc:aspect-[5/4]">
         {data.length === 0 ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center-safe gap-2 overflow-y-auto overscroll-contain text-[var(--ink)]/35">
             {placeholder}
@@ -174,7 +175,7 @@ export function ShotCharts({
           </div>
         )}
       </div>
-      {footer && <div className="mt-2 shrink-0">{footer}</div>}
+      {footer && <div className="mt-2 shrink-0 max-sm:portrait:flex max-sm:portrait:min-h-0 max-sm:portrait:flex-1 max-sm:portrait:flex-col">{footer}</div>}
     </div>
   );
 }
