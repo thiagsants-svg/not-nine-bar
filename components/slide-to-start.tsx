@@ -37,12 +37,12 @@ export function SlideToStart({
       className={`relative flex select-none touch-none items-center overflow-hidden rounded-md bg-[var(--primary)] text-[var(--on-primary)] ${
         disabled ? "opacity-50" : ""} ${className}`}>
       {/* label fades as the knob moves */}
-      <div className="pointer-events-none flex w-full flex-col items-center justify-center gap-1 pl-16"
+      <div className="pointer-events-none flex w-full flex-col items-center justify-center gap-1 pl-16 short:pl-14"
         style={{ opacity: Math.max(0.15, 1 - progress) }}>
-        <span className="flex items-center gap-1.5 text-3xl font-bold landscape:text-2xl">
-          {label} <ChevronsRight className="h-7 w-7 animate-pulse" />
+        <span className="flex items-center gap-1.5 text-3xl font-bold landscape:text-2xl short:text-base short:whitespace-nowrap">
+          {label} <ChevronsRight className="h-7 w-7 short:h-5 short:w-5 animate-pulse" />
         </span>
-        {hint && <span className="text-sm font-medium opacity-75">{hint}</span>}
+        {hint && <span className="text-sm font-medium opacity-75 short:hidden">{hint}</span>}
       </div>
       <div ref={knob}
         onPointerDown={(e) => {
