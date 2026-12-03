@@ -50,7 +50,7 @@ export function ShotConsole({ events, live, onSkip, skipBusy, canSkip }: {
   if (!events.length) return null;
 
   return (
-    <div className="shrink-0 portrait:flex portrait:min-h-0 portrait:flex-1 portrait:shrink portrait:flex-col overflow-hidden rounded-md border border-[var(--ink)]/25 bg-[var(--ink)]/[0.05] font-mono text-[13px] leading-snug text-[var(--ink)]">
+    <div className="shrink-0 portrait:flex portrait:min-h-0 portrait:flex-1 portrait:shrink portrait:flex-col overflow-hidden rounded-md border border-[var(--ink)]/25 bg-[var(--ink)]/[0.05] font-mono text-[15px] leading-snug text-[var(--ink)]">
       <div ref={boxRef} role="log" aria-label="Stage log" className="max-h-[6.2rem] portrait:max-h-none portrait:min-h-[4rem] portrait:flex-1 overflow-y-auto px-2 py-1.5">
         {/* Time and tag as narrow as they get; the rest of the width is for the text */}
         <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-1.5">
