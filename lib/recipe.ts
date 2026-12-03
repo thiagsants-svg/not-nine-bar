@@ -108,6 +108,9 @@ export function shotNotesText(r: Partial<Recipe>): string {
 }
 
 /** Reads coffee/grind back from a shot's profile (see shotNotesText; older shots used "·"). */
+/** "Recipe: 20g 1:2.5 94C" in a shot's description (Station loads since 2026-12) */
+export const RECIPE_NOTE_RE = /Recipe: ([\d.]+)g 1:([\d.]+) ([\d.]+)C/;
+
 export function parseShotNotes(text: string | undefined | null): { coffee?: string; grind?: string } {
   if (!text) return {};
   const coffee = /Coffee: ([^·|]+?)(?: [·|]|$)/.exec(text)?.[1]?.trim();
@@ -276,15 +279,6 @@ export function sameCoffee(a: string | null | undefined, b: string | null | unde
   return !!a && !!b && coffeeKey(a) === coffeeKey(b);
 }
 
-/** " - Etiopia Guji 150um" (or " - Guji grind 2.5" on other grinders): coffee and grind in the shot's name */
-function nameTag(r: Partial<Recipe>): string {
-  const coffee = r.coffee ? asciiName(r.coffee) : "";
-  if (!coffee) return "";
-  const g = grinderFields(r);
-  const grind = g.grindUm != null ? ` ${g.grindUm}um` : g.grindSetting != null ? ` grind ${g.grindSetting}` : "";
-  return ` - ${coffee}${grind}`;
-}
-
 /** Recipe part of a shot name: "Base - 20g 1:2.5 94C - Etiopia Guji 150um" */
 export const SHOT_NAME_RE = / - ([\d.]+)g 1:([\d.]+) ([\d.]+)C(?: - (.+?)(?: (\d+)um| grind ([\d.]+))?)?$/;
 
@@ -304,9 +298,11 @@ export function buildShotProfile(base: Profile, r0: Recipe): Profile {
   copy.temperature = r.temperature;
   copy.final_weight = Math.min(MAX_FINAL_WEIGHT, beverageWeight(r));
   // Plain ASCII: the dial's font may not have "·" or "°"
-  copy.name = `${base.name} - ${r.dose}g ${formatRatio(r.ratio)} ${r.temperature}C${nameTag(r)}`;
+  // The base profile's own name: the machine counts shots by name, so one recipe-named copy per
+  // coffee and grind split its stats into dozens of lines. The recipe rides in the description.
+  copy.name = baseName(base.name);
   // Says where it came from, so anyone reading the shot (Meticulous support too) knows a third-party app loaded it
-  const notes = [shotNotesText(r), LOADED_BY].filter(Boolean).join(" | ");
+  const notes = [`Recipe: ${r.dose}g ${formatRatio(r.ratio)} ${r.temperature}C`, shotNotesText(r), LOADED_BY].filter(Boolean).join(" | ");
   copy.display = { ...(copy.display ?? {}), shortDescription: notes };
   // Fields that describe the saved file, not the shot
   delete copy.isLast;

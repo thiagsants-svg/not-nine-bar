@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   asciiName, baseName, buildShotProfile, extractionYield, grindText, parseTds, tdsText, maxYieldFor, MAX_FINAL_WEIGHT, overCapacity, parseShotNotes,
-  retractionFor, retractionMlToMm, retractionMmToMl, RETRACTION_MAX_ML, RETRACTION_MIN_ML, SHOT_NAME_RE, shotNotesText,
+  retractionFor, retractionMlToMm, retractionMmToMl, RETRACTION_MAX_ML, RETRACTION_MIN_ML, SHOT_NAME_RE, RECIPE_NOTE_RE, shotNotesText,
 } from "../recipe";
 import type { Profile } from "../types";
 
@@ -65,38 +65,27 @@ describe("100 g cap and capacity warning", () => {
 });
 
 describe("shot name and notes (kept in the machine's history)", () => {
-  it("puts recipe, coffee and grind in the name, plain ASCII, and reads them back", () => {
+  it("keeps the profile's name (the machine counts shots by name); recipe, coffee and grind in the notes, plain ASCII", () => {
     const p = buildShotProfile(base, {
       baseProfileId: null, dose: 20, ratio: 2.5, temperature: 94,
       coffee: "Etiópia Guji", grinder: "Motto 80", grindUm: 150, feed: 65, rpm: 1000,
     });
-    expect(p.name).toBe("Damian's LRv2 - 20g 1:2.5 94C - Etiopia Guji 150um");
+    expect(p.name).toBe("Damian's LRv2");
     expect(p.temperature).toBe(94);
     expect(p.final_weight).toBe(50);
     expect(p.display?.shortDescription).toMatch(/via not9bar/);
-    const m = SHOT_NAME_RE.exec(p.name)!;
-    expect(m.slice(1, 6)).toEqual(["20", "2.5", "94", "Etiopia Guji", "150"]);
-    expect(baseName(p.name)).toBe("Damian's LRv2");
-    // Only plain ASCII goes to the machine (it garbles accents and symbols)
-    expect(/^[\x20-\x7e]*$/.test(p.name)).toBe(true);
-    expect(/^[\x20-\x7e]*$/.test(p.display?.shortDescription ?? "")).toBe(true);
+    expect(RECIPE_NOTE_RE.exec(p.display?.shortDescription ?? "")?.slice(1, 4)).toEqual(["20", "2.5", "94"]);
+    expect(/^[ -~]*$/.test(p.display?.shortDescription ?? "")).toBe(true);
     expect(parseShotNotes(p.display?.shortDescription)).toEqual({
       coffee: "Etiopia Guji", grind: "Motto 80 150µm feed 65 1000rpm",
     });
   });
 
-  it("uses a dial setting for other grinders", () => {
-    const p = buildShotProfile(base, {
-      baseProfileId: null, dose: 18, ratio: 2, temperature: 93, coffee: "Café do Sítio", grinder: "Niche Zero", grindSetting: 2.5,
-    });
-    expect(p.name).toBe("Damian's LRv2 - 18g 1:2 93C - Cafe do Sitio grind 2.5");
-    expect(SHOT_NAME_RE.exec(p.name)?.[6]).toBe("2.5");
-  });
-
-  it("leaves the name as before without a coffee", () => {
-    const p = buildShotProfile(base, { baseProfileId: null, dose: 20, ratio: 2, temperature: 94 });
-    expect(p.name).toBe("Damian's LRv2 - 20g 1:2 94C");
-    expect(baseName(p.name)).toBe("Damian's LRv2");
+  it("reads older shots named with the recipe", () => {
+    const m = SHOT_NAME_RE.exec("Damian's LRv2 - 18g 1:2 93C - Cafe do Sitio grind 2.5")!;
+    expect(m.slice(1, 4)).toEqual(["18", "2", "93"]);
+    expect(m[6]).toBe("2.5");
+    expect(baseName("Damian's LRv2 - 20g 1:2 94C")).toBe("Damian's LRv2");
   });
 
   it("reads notes written by older versions (· separator, µm)", () => {

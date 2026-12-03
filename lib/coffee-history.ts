@@ -12,7 +12,7 @@ import { waterIdForShot } from "./water";
 import { activeTargets } from "./shot-facts";
 import { computeShotStats } from "./machine-api";
 import { getShotNote } from "./shot-notes";
-import { asciiName, baseName, sameCoffee, parseShotNotes, parseTds, recentBeans, SHOT_NAME_RE, type Recipe } from "./recipe";
+import { asciiName, baseName, sameCoffee, parseShotNotes, parseTds, recentBeans, SHOT_NAME_RE, RECIPE_NOTE_RE, type Recipe } from "./recipe";
 import type { Profile, ShotEntry } from "./types";
 
 const LOG_KEY = "metbarista_shot_log";
@@ -218,7 +218,8 @@ function cache(entry: CoffeeLastShot): void {
 function summarize(shot: ShotEntry, notes: { coffee?: string; grind?: string }, profiles: Profile[]): CoffeeLastShot {
   const patch: Partial<Recipe> = { coffee: notes.coffee, ...parseGrind(notes.grind) };
   // Name "Base - 20g 1:2.5 94C" (see buildShotProfile)
-  const m = SHOT_NAME_RE.exec(shot.name ?? "");
+  // Newer loads keep the profile's name and carry the recipe in the description
+  const m = SHOT_NAME_RE.exec(shot.name ?? "") ?? RECIPE_NOTE_RE.exec(shot.profile?.display?.shortDescription ?? "");
   if (m) Object.assign(patch, { dose: Number(m[1]), ratio: Number(m[2]), temperature: Number(m[3]) });
   else if (shot.profile?.temperature) patch.temperature = shot.profile.temperature;
   const baseId = shot.profile?.id;
