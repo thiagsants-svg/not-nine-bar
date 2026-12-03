@@ -10,6 +10,9 @@
   }
 }
 
+/* The Station's side layout (data-side on its root): a phone on its side, or a tablet on its side showing a shot */
+@custom-variant side (&:where([data-side] *));
+
 /* Safe area padding for iPhone notch/home bar */
 @layer utilities {
   .pb-safe {

@@ -27,7 +27,7 @@ export function RecipeSummary({ profile, recipe, autoBrew, onAutoBrew }: {
     grind,
   ].filter(Boolean);
   return (
-    <div className="order-1 portrait:col-span-2 short:col-span-2 min-w-0 border-t-2 border-[var(--ink)] pt-2">
+    <div className="order-1 portrait:col-span-2 side:col-span-2 min-w-0 border-t-2 border-[var(--ink)] pt-2">
       <p className="truncate text-base leading-snug">
         <span className="font-bold">{profile ?? "Profile"}</span>
         <span className="text-[var(--ink)]/75"> · {parts.join(" · ")}</span>

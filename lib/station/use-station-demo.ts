@@ -27,6 +27,14 @@ export function applyDemo(demoParam: string | null, s: {
   if (demoParam === "purge" || demoParam === "purge-rate") { s.setDemoPurge("purge"); return; }
   if (demoParam === "heat") {
     s.setDemoHeat(true);
+    // A real heating curve put here by hand (screenshots): [t, temp, barUp, barMidUp, barMidDown, barDown, ext1, ext2] rows
+    let real: number[][] | null = null;
+    try { real = JSON.parse(localStorage.getItem("metbarista_demo_heat_curve") ?? "null"); } catch { /* none */ }
+    if (Array.isArray(real) && real.length > 1) {
+      s.setHeatSamples(real.map(([t, temp, barUp, barMidUp, barMidDown, barDown, ext1, ext2]) => ({ t, temp, barUp, barMidUp, barMidDown, barDown, ext1, ext2 })));
+      s.setSetTemp(94);
+      return;
+    }
     s.setHeatSamples(Array.from({ length: 90 }, (_, i) => {
       const k = 1 - Math.exp(-i / 55);
       return {

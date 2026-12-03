@@ -71,11 +71,11 @@ export function ProfilePicker({
       <button
         onClick={() => setOpen(true)}
         disabled={disabled || profiles.length === 0}
-        className="flex w-full items-center gap-3 rounded-md border border-[var(--ink)]/20 bg-[var(--paper)] p-2 short:p-1 text-left active:scale-[0.99] disabled:opacity-60"
+        className="flex w-full items-center gap-3 rounded-md border border-[var(--ink)]/20 bg-[var(--paper)] p-2 side:p-1 text-left active:scale-[0.99] disabled:opacity-60"
       >
         {selected
-          ? <ProfileCover profile={selected} className="h-14 w-14 short:h-10 short:w-10 shrink-0 rounded-lg" />
-          : <div className="h-14 w-14 short:h-10 short:w-10 shrink-0 rounded-lg bg-[var(--ink)]/[0.05]" />}
+          ? <ProfileCover profile={selected} className="h-14 w-14 side:h-10 side:w-10 shrink-0 rounded-lg" />
+          : <div className="h-14 w-14 side:h-10 side:w-10 shrink-0 rounded-lg bg-[var(--ink)]/[0.05]" />}
         <div className="min-w-0 flex-1">
           <p className="text-xs uppercase tracking-wider text-[var(--ink)]/40">Profile</p>
           <p className="truncate text-lg font-semibold text-[var(--ink)]">

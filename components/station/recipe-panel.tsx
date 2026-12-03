@@ -53,7 +53,7 @@ export function RecipePanel({
   // The temperature the profile was designed for, shown when the recipe runs it at another
   const profileTemp = Number.isFinite(Number(base?.temperature)) ? Math.round(Number(base?.temperature)) : null;
   return (
-    <div className="order-1 portrait:col-span-2 short:col-span-2 short:min-h-0 short:overflow-y-auto space-y-2 short:space-y-1.5 border-t-2 border-[var(--ink)] pt-2.5">
+    <div className="order-1 portrait:col-span-2 side:col-span-2 side:min-h-0 side:overflow-y-auto space-y-2 side:space-y-1.5 border-t-2 border-[var(--ink)] pt-2.5">
       <ProfilePicker
         profiles={profiles}
         selected={base}
@@ -74,7 +74,7 @@ export function RecipePanel({
         ] as const).map((t) => (
           <div key={t.key} className="relative min-w-0">
             <button type="button" disabled={!editable} onClick={() => setWheel(wheel === t.key ? null : t.key)}
-              className={`flex h-16 landscape:h-12 short:h-11 w-full min-w-0 flex-col items-center justify-center rounded-md border active:scale-[0.98] disabled:opacity-60 ${
+              className={`flex h-16 landscape:h-12 side:h-11 w-full min-w-0 flex-col items-center justify-center rounded-md border active:scale-[0.98] disabled:opacity-60 ${
                 wheel === t.key ? "border-[var(--ink)] bg-[var(--ink)]/[0.06]" : "border-[var(--ink)]/20"}`}>
               {/* Over the machine's capacity: the ratio tile says how far the shot can go */}
               <span className={`text-xs font-semibold uppercase tracking-wider ${
@@ -99,9 +99,9 @@ export function RecipePanel({
         ))}
       </div>
       {/* Beans and grinder: sent with the shot, so they show in shot history */}
-      <div className={`grid gap-2 ${motto ? "grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"} short:grid-cols-[minmax(0,1fr)_auto]`}>
-        <div className="relative flex min-w-0 gap-1.5 short:col-span-2">
-        <label className="flex h-14 landscape:h-12 short:h-11 min-w-0 flex-col justify-center rounded-md border border-[var(--ink)]/20 px-2.5 flex-1">
+      <div className={`grid gap-2 ${motto ? "grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"} side:grid-cols-[minmax(0,1fr)_auto]`}>
+        <div className="relative flex min-w-0 gap-1.5 side:col-span-2">
+        <label className="flex h-14 landscape:h-12 side:h-11 min-w-0 flex-col justify-center rounded-md border border-[var(--ink)]/20 px-2.5 flex-1">
         <span className="text-xs font-semibold uppercase leading-none tracking-wider text-[var(--ink)]/70">Coffee</span>
         <input value={recipe.coffee ?? ""} disabled={!editable} placeholder="Type or pick the beans" list="recent-beans"
           // Whole name selected: typing replaces it at once (no backspacing)
@@ -119,7 +119,7 @@ export function RecipePanel({
         {/* All recent coffees, most recently used first */}
         <button type="button" disabled={!editable} aria-label="Recent coffees" title="Recent coffees"
           onClick={() => { setBeans(activeBeans()); setBeansOpen((o) => !o); }}
-          className={`flex h-14 w-11 landscape:h-12 short:h-11 shrink-0 items-center justify-center rounded-md border active:scale-95 disabled:opacity-30 ${
+          className={`flex h-14 w-11 landscape:h-12 side:h-11 shrink-0 items-center justify-center rounded-md border active:scale-95 disabled:opacity-30 ${
             beansOpen ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]" : "border-[var(--ink)]/20 text-[var(--ink)]/80"}`}>
           <ChevronDown className={`h-5 w-5 transition-transform ${beansOpen ? "rotate-180" : ""}`} />
         </button>
@@ -144,7 +144,7 @@ export function RecipePanel({
           </>
         )}
         </div>
-        <label className="flex h-14 landscape:h-12 short:h-11 min-w-0 flex-col justify-center rounded-md border border-[var(--ink)]/20 px-2.5">
+        <label className="flex h-14 landscape:h-12 side:h-11 min-w-0 flex-col justify-center rounded-md border border-[var(--ink)]/20 px-2.5">
         <span className="text-xs font-semibold uppercase leading-none tracking-wider text-[var(--ink)]/70">Grinder</span>
         <input value={recipe.grinder ?? GRINDER_DEFAULTS.grinder} disabled={!editable} placeholder="Grinder"
           list="recent-grinders" onFocus={() => setGrinders(recentGrinders())}
@@ -164,7 +164,7 @@ export function RecipePanel({
         {motto && <button type="button" onClick={onToggleGrinder}
           aria-label={grinderLink === "on" ? "Disconnect grinder" : grinderLink === "lost" ? "Reconnect grinder" : "Connect grinder"}
           title={grinderLink === "on" ? "Disconnect grinder" : grinderLink === "lost" ? "Reconnect grinder" : "Connect grinder"}
-          className={`flex h-14 w-11 landscape:h-12 short:h-11 items-center justify-center rounded-md border active:scale-95 disabled:opacity-30 ${
+          className={`flex h-14 w-11 landscape:h-12 side:h-11 items-center justify-center rounded-md border active:scale-95 disabled:opacity-30 ${
             grinderLink === "on"
               ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]"
               : grinderLink === "lost"
@@ -187,7 +187,7 @@ export function RecipePanel({
             ["rpm", "Speed (optional)", "rpm", 0, 5000, null],
           ] as const)
         ).map(([key, name, unit, min, max, def]) => (
-          <label key={key} className="flex h-14 landscape:h-12 short:h-11 min-w-0 flex-col justify-center rounded-md border border-[var(--ink)]/20 px-2.5">
+          <label key={key} className="flex h-14 landscape:h-12 side:h-11 min-w-0 flex-col justify-center rounded-md border border-[var(--ink)]/20 px-2.5">
             <span className="text-xs font-semibold uppercase leading-none tracking-wider text-[var(--ink)]/70">{name}</span>
             <span className="flex items-baseline gap-1">
             <input type="number" inputMode="decimal" step="any" min={min} max={max} disabled={!editable}
