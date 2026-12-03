@@ -39,6 +39,8 @@ interface BtCharacteristic extends EventTarget {
 interface BtService { getCharacteristic(uuid: string): Promise<BtCharacteristic> }
 interface BtServer { connected: boolean; getPrimaryService(uuid: string): Promise<BtService>; disconnect(): void }
 interface BtDevice extends EventTarget {
+  /** Stable for this site: how the known grinder is found again (Android often lists it with no name) */
+  id?: string;
   name?: string;
   gatt?: { connected: boolean; connect(): Promise<BtServer> };
   /** Listen for the device's broadcasts (needed on Android before reconnecting to a remembered device) */
@@ -59,6 +61,8 @@ const NOTIFY_CHAR = "4d543830-0003-4b80-8f00-424f4f4b4f4f";
 /** Set once Chrome has given access to SERVICE (older permissions only covered 0xFFFF) */
 const ACCESS_KEY = "metbarista_grinder_access_v2";
 const NAME_PREFIX = "BOOKOO MT80";
+/** The chosen grinder's id (Chrome's per-site device id) */
+const ID_KEY = "metbarista_grinder_id";
 
 function bluetooth() {
   return typeof navigator === "undefined" ? undefined : (navigator as unknown as BtNavigator).bluetooth;
@@ -145,7 +149,8 @@ export class Motto80Link {
         // A device allowed before this channel was used must be chosen again once
         const known = localStorage.getItem(ACCESS_KEY) && !this.choose ? ((await bt.getDevices?.().catch(() => [])) ?? []) : [];
         this.choose = false;
-        const found = known.find((d) => d.name?.startsWith(NAME_PREFIX));
+        const id = localStorage.getItem(ID_KEY);
+        const found = known.find((d) => id && d.id === id) ?? known.find((d) => d.name?.startsWith(NAME_PREFIX));
         if (!found && silent) throw Object.assign(new Error("needs a tap"), { name: "NeedsTap" });
         this.device = found
           ?? await bt.requestDevice({ filters: [{ namePrefix: NAME_PREFIX }], optionalServices: [SERVICE] });
@@ -160,6 +165,7 @@ export class Motto80Link {
         // This device was allowed without the grinder's data channel: choose it again (one tap)
         this.device = null;
         localStorage.removeItem(ACCESS_KEY);
+        localStorage.removeItem(ID_KEY);
       }
       if (name === "NeedsTap" || name === "SecurityError") {
         // Can't open Chrome's list without a tap: wait for one
@@ -170,7 +176,7 @@ export class Motto80Link {
         this.onState("off");
       } else if (this.device) {
         // Known grinder not answering (asleep, out of range): say why once, keep trying
-        this.onState("lost", `couldn't reconnect (${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}). Tap the Bluetooth button to choose the grinder again`);
+        this.onState("lost", `couldn't reconnect (${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}): is it on? Tap the Bluetooth button to try again`);
         this.dropped();
       } else {
         this.wanted = false;
@@ -248,6 +254,7 @@ export class Motto80Link {
     this.server = await this.connectGatt(this.device);
     const service = await this.server.getPrimaryService(SERVICE);
     localStorage.setItem(ACCESS_KEY, "1");
+    if (this.device.id) localStorage.setItem(ID_KEY, this.device.id);
     const write = await service.getCharacteristic(WRITE_CHAR);
     const notify = await service.getCharacteristic(NOTIFY_CHAR);
     const buf = { b: new Uint8Array(0) as Uint8Array };

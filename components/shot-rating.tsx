@@ -148,14 +148,14 @@ export function ShotRating({
   );
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center gap-3 bg-black/40 p-3 portrait:flex-col" style={{ top }} onClick={() => { if (!touched) onSkip(); }}>
+    <div className="fixed inset-0 z-[130] flex items-center justify-center gap-3 bg-black/40 p-3 max-sm:!top-0 short:!top-0 max-sm:p-1.5 short:gap-1.5 short:p-1.5 portrait:flex-col" style={{ top }} onClick={() => { if (!touched) onSkip(); }}>
       {aside && (
-        <div className="flex shrink-0 overflow-hidden rounded-xl bg-[var(--paper)] text-[var(--ink)] shadow-xl portrait:h-32 portrait:w-full portrait:max-w-lg md:portrait:max-w-3xl landscape:h-[min(26rem,100%)] landscape:w-56"
+        <div className="flex shrink-0 overflow-hidden rounded-xl bg-[var(--paper)] text-[var(--ink)] shadow-xl portrait:h-32 portrait:w-full portrait:max-w-lg md:portrait:max-w-3xl landscape:h-[min(26rem,100%)] landscape:w-56 short:w-40"
           onClick={(e) => e.stopPropagation()}>
           {aside}
         </div>
       )}
-      <div className="max-h-full min-h-0 w-full max-w-lg overflow-y-auto rounded-xl md:max-w-3xl lg:landscape:max-w-5xl bg-[var(--paper)] p-4 pb-0 shadow-xl"
+      <div className="max-h-full min-h-0 w-full max-w-lg overflow-y-auto rounded-xl md:max-w-3xl lg:landscape:max-w-5xl max-sm:max-w-none short:max-w-none bg-[var(--paper)] p-4 pb-0 shadow-xl"
         onClick={(e) => e.stopPropagation()}>
         {/* Tablets: the shot and the coffee side by side */}
         <div className="md:flex md:items-center md:gap-4">
@@ -200,7 +200,7 @@ export function ShotRating({
         {/* The two charts side by side from tablet width, the same size: the taste on the compass and the
             extraction on the brew chart (drawn before there's a TDS, so nothing jumps when it comes) */}
         {/* Lying down (wide and short) a third column takes the next time and the notes, so it fits */}
-        <div className={`mt-3 grid gap-3 ${showTds ? "md:grid-cols-2 lg:landscape:grid-cols-3" : "md:grid-cols-2"}`}>
+        <div className={`mt-3 grid gap-3 ${showTds ? "md:grid-cols-2 lg:landscape:grid-cols-3 short:grid-cols-3" : "md:grid-cols-2"}`}>
           <section className="flex flex-col rounded-lg border border-[var(--ink)]/15 p-3">
             <p className="text-xs font-semibold uppercase tracking-wider text-[var(--ink)]/70">Taste</p>
             <div className="flex flex-1 items-center justify-center">
@@ -266,7 +266,7 @@ export function ShotRating({
 
         {(
 
-        <div className={`min-w-0 ${showTds ? "md:col-span-2 lg:landscape:col-span-1" : ""}`}>
+        <div className={`min-w-0 ${showTds ? "md:col-span-2 lg:landscape:col-span-1 short:col-span-1" : ""}`}>
         {/* What to change next time (kept for this coffee): temperature and ratio on the recipe's wheels,
             grind as which way only, no amount (the grinder is set by hand) */}
         {(
@@ -275,11 +275,11 @@ export function ShotRating({
               Next time
               {taste && compassHint(taste, body) && <span className="ml-2 text-sm font-normal normal-case tracking-normal">{compassHint(taste, body)}</span>}
             </p>
-            <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-3 lg:landscape:grid-cols-2">
+            <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-3 lg:landscape:grid-cols-2 short:grid-cols-2">
               {tile("temp", "Temp (°C)", `${temp} °C`, temp !== shotRecipe.temperature, TEMPS, temp, String, setTemp)}
               {tile("ratio", "Ratio", formatRatio(ratio), ratio !== shotRecipe.ratio, RATIO_PRESETS, ratio, formatRatio, setRatio)}
               <div role="group" aria-label="Grind next time"
-                className={`col-span-2 flex h-16 flex-col rounded-md border md:col-span-1 lg:landscape:col-span-2 ${grind ? "border-2 border-[var(--accent)]" : "border-[var(--ink)]/20"}`}>
+                className={`col-span-2 flex h-16 flex-col rounded-md border md:col-span-1 lg:landscape:col-span-2 short:col-span-2 ${grind ? "border-2 border-[var(--accent)]" : "border-[var(--ink)]/20"}`}>
                 <span className="pt-1 text-center text-xs font-semibold uppercase tracking-wider text-[var(--ink)]/70">
                   Grind{grindWas && <span className="normal-case tracking-normal"> · now {grindWas}</span>}
                 </span>

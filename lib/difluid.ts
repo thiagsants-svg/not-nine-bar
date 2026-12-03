@@ -21,6 +21,8 @@
 const SERVICE = 0x00ff;
 const CHAR = 0xaa01;
 const ACCESS_KEY = "metbarista_difluid_access";
+/** The chosen R2's id (Chrome's per-site device id) */
+const ID_KEY = "metbarista_difluid_id";
 
 /** DF DF func cmd len data checksum */
 export function difluidFrame(func: number, cmd: number, data: number[] = []): Uint8Array {
@@ -86,6 +88,8 @@ interface BtService {
 }
 interface BtServer { connected: boolean; getPrimaryService(uuid: number): Promise<BtService>; disconnect(): void }
 interface BtDevice extends EventTarget {
+  /** Stable for this site: how a known R2 is found again (Android often lists it with no name) */
+  id?: string;
   name?: string;
   gatt?: { connect(): Promise<BtServer> };
   /** Chrome: listen for the device's advertising (a known device must be heard before it can connect) */
@@ -134,7 +138,10 @@ export class DifluidLink {
     try {
       if (!this.device) {
         const known = localStorage.getItem(ACCESS_KEY) ? ((await bt.getDevices?.().catch(() => [])) ?? []) : [];
-        const found = this.choose ? undefined : known.find((d) => /r2|difluid/i.test(d.name ?? ""));
+        // By id first: Chrome on Android often gives a remembered device no name until it's heard
+        const id = localStorage.getItem(ID_KEY);
+        const found = this.choose ? undefined
+          : known.find((d) => id && d.id === id) ?? known.find((d) => /r2|difluid/i.test(d.name ?? ""));
         this.choose = false;
         this.onLog(found ? `reusing ${found.name ?? "the known R2"}` : "opening Chrome's device list");
         this.device = found
@@ -149,8 +156,8 @@ export class DifluidLink {
         try { this.server = await withTimeout(this.device.gatt!.connect(), 10000, "connecting"); break; }
         catch (e) {
           if (attempt >= 3 || (e instanceof Error && (e.name === "NotFoundError" || e.name === "SecurityError"))) {
-            // A stale device: the next tap starts clean (the known R2 is looked up again)
-            this.device = null;
+            // Keep the R2 (switched off or asleep): the next tap tries it again without Chrome's list
+            if (e instanceof Error && e.name === "SecurityError") this.device = null;
             throw e;
           }
           this.onLog(`connect failed (${e instanceof Error ? e.name : "?"}), trying again (${attempt + 1}/3)`);
@@ -162,6 +169,9 @@ export class DifluidLink {
       this.char = await service.getCharacteristic(CHAR);
       this.onLog("found channel AA01");
       localStorage.setItem(ACCESS_KEY, "1");
+      if (this.device.id) localStorage.setItem(ID_KEY, this.device.id);
+      // A result the R2 repeats right after subscribing is an old one: readings count from here
+      const since = Date.now() + 1500;
       // Listen on every channel: results may come on another one than the commands
       const all = (await service.getCharacteristics?.().catch(() => null)) ?? [this.char];
       const chars = all.some((c) => c.uuid === this.char!.uuid) ? all : [this.char, ...all];
@@ -181,7 +191,7 @@ export class DifluidLink {
           pending = rest.length > 64 ? new Uint8Array(0) : rest;
           for (const fr of frames) {
             const tds = parseDifluidTds(fr);
-            if (tds != null) this.onTds(tds);
+            if (tds != null && Date.now() >= since) this.onTds(tds);
           }
         });
         try { await c.startNotifications(); names.push(short); } catch { /* not a notify channel */ }
@@ -191,7 +201,7 @@ export class DifluidLink {
     } catch (e) {
       const name = e instanceof Error ? e.name : "";
       this.onLog(`error: ${name || "?"}: ${e instanceof Error ? e.message : String(e)}`);
-      if (name === "SecurityError" && this.device) { this.device = null; localStorage.removeItem(ACCESS_KEY); }
+      if (name === "SecurityError") { this.device = null; localStorage.removeItem(ACCESS_KEY); localStorage.removeItem(ID_KEY); }
       this.onState("off", name === "NotFoundError" || name === "SecurityError" ? undefined
         : "the R2 didn't answer: turn it on (screen lit), keep it near the tablet and tap again");
     }
@@ -228,6 +238,7 @@ export class DifluidLink {
     this.device = null;
     this.choose = true;
     localStorage.removeItem(ACCESS_KEY);
+    localStorage.removeItem(ID_KEY);
   }
 
   private choose = false;

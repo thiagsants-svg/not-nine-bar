@@ -12,19 +12,18 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, SkipForward } from "lucide-react";
 import type { LiveStage, LogEvent, LogKind } from "@/lib/stage-log";
 
-function clock(s: number): string {
-  const v = Math.max(0, s);
-  const m = Math.floor(v / 60);
-  return `${String(m).padStart(2, "0")}:${(v - m * 60).toFixed(1).padStart(4, "0")}`;
+/** Whole seconds since the extraction started: "2s", "67s" (events keep their exact time) */
+export function clock(s: number): string {
+  return `${Math.floor(Math.max(0, s))}s`;
 }
 
 const TAG: Record<LogKind, { label: string; color: string }> = {
   start: { label: "START", color: "var(--ink)" },
   stage: { label: "STAGE", color: "var(--accent)" },
-  exit: { label: "EXIT ", color: "var(--good)" },
-  skip: { label: "SKIP ", color: "var(--warn)" },
-  cut: { label: "CUT  ", color: "var(--warn)" },
-  end: { label: "END  ", color: "var(--weight)" },
+  exit: { label: "EXIT", color: "var(--good)" },
+  skip: { label: "SKIP", color: "var(--warn)" },
+  cut: { label: "CUT", color: "var(--warn)" },
+  end: { label: "END", color: "var(--weight)" },
 };
 
 const r1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
@@ -52,17 +51,18 @@ export function ShotConsole({ events, live, onSkip, skipBusy, canSkip }: {
 
   return (
     <div className="shrink-0 portrait:flex portrait:min-h-0 portrait:flex-1 portrait:shrink portrait:flex-col overflow-hidden rounded-md border border-[var(--ink)]/25 bg-[var(--ink)]/[0.05] font-mono text-[13px] leading-snug text-[var(--ink)]">
-      <div ref={boxRef} role="log" aria-label="Stage log" className="max-h-[6.2rem] portrait:max-h-none portrait:min-h-[4rem] portrait:flex-1 overflow-y-auto px-3 py-1.5">
-        {events.map((e, i) => (
-          <div key={i}>
-            <p className="truncate">
-              <span className="tabular-nums text-[var(--ink)]/50">{clock(e.t)}</span>
-              <span className="ml-2 whitespace-pre font-bold" style={{ color: TAG[e.kind].color }}>{TAG[e.kind].label}</span>
-              <span className="ml-2">{e.text}</span>
-            </p>
-            {e.detail && <p className="truncate pl-[8.4em] text-[var(--ink)]/55">{e.detail}</p>}
-          </div>
-        ))}
+      <div ref={boxRef} role="log" aria-label="Stage log" className="max-h-[6.2rem] portrait:max-h-none portrait:min-h-[4rem] portrait:flex-1 overflow-y-auto px-2 py-1.5">
+        {/* Time and tag as narrow as they get; the rest of the width is for the text */}
+        <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-1.5">
+          {events.map((e, i) => (
+            <div key={i} className="contents">
+              <span className="text-right tabular-nums text-[var(--ink)]/50">{clock(e.t)}</span>
+              <span className="font-bold" style={{ color: TAG[e.kind].color }}>{TAG[e.kind].label}</span>
+              <span className="truncate">{e.text}</span>
+              {e.detail && <span className="col-start-3 truncate text-[var(--ink)]/55">{e.detail}</span>}
+            </div>
+          ))}
+        </div>
       </div>
       {live && (
         <div className="flex items-center gap-3 border-t border-[var(--ink)]/15 px-3 py-1.5">

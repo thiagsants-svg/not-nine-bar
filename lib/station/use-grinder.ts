@@ -72,8 +72,7 @@ export function useGrinder({ grinder, setRecipe, setError, demo }: {
       return;
     }
     if (grinderLink === "off" || grinderLink === "lost") {
-      // "lost" waiting for a tap: this tap opens Chrome's list
-      if (grinderLink === "lost") linkRef.current?.forget();
+      // "lost": this tap tries the known grinder again; Chrome's list only if it isn't known any more
       connectGrinder();
     } else {
       localStorage.removeItem(GRINDER_WANTED_KEY);
