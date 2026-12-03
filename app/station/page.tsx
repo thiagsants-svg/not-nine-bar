@@ -148,13 +148,18 @@ export default function StationPage() {
   const retractionBackRef = useRef<number | null>(null);
   /** The readouts row: the rating popup leaves it undimmed (the pressure tells when the portafilter can come off) */
   const readoutsRef = useRef<HTMLDivElement>(null);
+  /** The recipe profile last loaded from here (name, temperature), kept on this device: the heating's goal while loaded */
+  const loadedRecipeRef = useRef<{ name: string; temp: number } | null>(null);
+  useEffect(() => {
+    try { loadedRecipeRef.current = JSON.parse(localStorage.getItem("metbarista_loaded_recipe") ?? "null"); } catch { /* none */ }
+  }, []);
   const [rateTop, setRateTop] = useState(0);
 
   const { notices, noticeBusy, respondToNotice, onSocketNotice, showDemoNotice } = useMachineNotices(setError);
   const {
     connected, status, statusRef, preheatLeft, data, setData, grav, heatSamples, setHeatSamples,
-    preShot, setTemp, setSetTemp, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
-  } = useMachineLive({ onNotice: onSocketNotice, setError, setBusy, setTargetWeight, autoBrewRef, startedAtRef, onAutoBrewUsed: () => setAutoBrew("off") });
+    preShot, setTemp, setSetTemp, heatTarget, heatPool, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
+  } = useMachineLive({ onNotice: onSocketNotice, setError, setBusy, setTargetWeight, autoBrewRef, startedAtRef, loadedRecipeRef, onAutoBrewUsed: () => setAutoBrew("off") });
   const { grinderLink, linkRef, connectGrinder, toggleGrinder, live: grinderLive } =
     useGrinder({ grinder: recipe.grinder, setRecipe, setError, demo });
   const { difluid, deviceTds, measuring: difluidMeasuring, noReply: difluidNoReply, difluidTap } = useDifluid(setError);
@@ -301,7 +306,10 @@ export default function StationPage() {
         // Not worth blocking the shot: the previous retraction stays
         setError(`Couldn't set the retraction to ${ml} ml: ${e instanceof Error ? e.message : String(e)}`);
       }
-      await loadProfileInline(buildShotProfile(baseProfile, { ...recipe, ...grinderFields(recipe) }));
+      const shotProfile = buildShotProfile(baseProfile, { ...recipe, ...grinderFields(recipe) });
+      await loadProfileInline(shotProfile);
+      loadedRecipeRef.current = { name: shotProfile.name, temp: shotProfile.temperature };
+      try { localStorage.setItem("metbarista_loaded_recipe", JSON.stringify(loadedRecipeRef.current)); } catch { /* storage blocked */ }
       rememberBeans(recipe.coffee);
       // The plan for this coffee is being brewed now; the next one is decided after tasting
       clearPlan(recipe.coffee);
@@ -364,7 +372,6 @@ export default function StationPage() {
   const sensors: Readings = demoEnd
     ? { pressure: demoEnd.pressure ?? 0, flow: demoPour !== null ? demoEnd.flow ?? 0 : 0, weight: demoEnd.weight ?? undefined, temp: demoEnd.temp ?? undefined }
     : readingsOf(status);
-  const tempTarget = status?.setpoints?.temperature ?? null;
   const online = connected && !!status;
   /** Firmware or company news not seen yet: a dot on the menu (the text is on Community) */
   const newsDot = useNewsDot(online);
@@ -520,7 +527,7 @@ export default function StationPage() {
           ) : tempView ? (
             <TemperatureGauge
               value={demoHeat ? heatSamples[heatSamples.length - 1]?.temp : sensors.temp}
-              target={tempTarget ?? setTemp} />
+              target={heatTarget ?? setTemp} />
           ) : short ? (
             <Readout label="Pressure" value={fmt(sensors.pressure)} unit="bar" color={COLORS.pressure} />
           ) : (
@@ -593,7 +600,8 @@ export default function StationPage() {
                     : "Prep the puck and cup"}
                   samples={heatSamples}
                   side={short ? sideSlot : null}
-                  target={tempTarget ?? setTemp}
+                  target={heatTarget ?? setTemp}
+                  pool={demo || demoHeat ? null : heatPool}
                   current={heatSamples[heatSamples.length - 1]?.temp ?? sensors.temp ?? null}
                 />
               ) : needsWater ? (

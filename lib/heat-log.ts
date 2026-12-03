@@ -5,6 +5,12 @@
  * logged on this device: every 30 s the moment each forecast said it would be
  * ready, then the moment it really was. Stats shows how far off they were, so
  * the forecast can be calibrated. Nothing is written to the machine.
+ *
+ * The forecast learns from those curves: it looks for the moments in past
+ * heatings that looked most like now (how far the Bar down and the water still
+ * are from the target) and takes how long was left then. Only heatings on the
+ * same machine software count, so a firmware that heats differently is learnt
+ * again from scratch; until there are 3, it falls back to the climb's rate.
  */
 
 /** One second of the heating curve: the tube and every group thermometer */
@@ -25,11 +31,130 @@ const DIP_WINDOW = 60;
 
 /** How close the Bar down must be to the target to count as ready, °C */
 export const BAR_DOWN_MARGIN = 2;
+/** How close the water must be to the target to count as ready, °C */
+const WATER_MARGIN = 0.3;
+
+/**
+ * The heating's goal: the machine's target, unless it is aiming above the
+ * temperature of the recipe this page loaded (a firmware that heats past the
+ * target and then comes down): then the recipe's.
+ */
+export function heatGoal(setpoint: number | null | undefined, recipeTemp: number | null | undefined): number | null {
+  if (setpoint == null) return recipeTemp ?? null;
+  if (recipeTemp == null) return setpoint;
+  return setpoint > recipeTemp + 0.5 ? recipeTemp : setpoint;
+}
+
+// ---- Learning from past heatings ----
+
+/** Past heatings needed before the forecast learns from them */
+const LEARN_MIN = 3;
+/** How many of the most alike past heatings decide (their median) */
+const LEARN_K = 5;
+/** A past moment further than this from now (°C, see learnedLeft) is not alike */
+const LEARN_FAR = 8;
+/** A learned forecast off by more than this (s) missed */
+const MISS = 90;
+
+interface PoolRun {
+  /** Every 5 s: seconds, and how far the water and the Bar down were from the target (°C) */
+  rows: { t: number; gT: number; gB: number | null }[];
+  /** Second each reached its goal */
+  water?: number; barDown?: number;
+}
+/** The past heatings the forecast learns from, prepared once per heating */
+export interface HeatPool { runs: PoolRun[] }
+
+/** Second the curve first reached the water's or the Bar down's goal */
+function arrivalOf(r: HeatRun, which: "water" | "barDown", from: number): number | undefined {
+  const col = which === "water" ? 1 : 5;
+  const goal = r.target - (which === "water" ? WATER_MARGIN : BAR_DOWN_MARGIN);
+  const row = r.curve?.find((c) => (c[0] ?? 0) >= from && typeof c[col] === "number" && (c[col] as number) >= goal);
+  return row ? (row[0] as number) : undefined;
+}
+
+/** The learned forecast missed in this heating (median error over 1.5 min, 1–5 min out) */
+function missed(r: HeatRun): boolean {
+  return (["water", "barDown"] as const).some((w) => {
+    const x = r[w];
+    if (x.readyAt == null || (w === "barDown" && r.barDown.how === "settled")) return false;
+    const errs = x.guesses.filter((g) => g.how === "learned" && x.readyAt! - g.t >= 60 && x.readyAt! - g.t <= 300)
+      .map((g) => Math.abs(g.at - x.readyAt!)).sort((a, b) => a - b);
+    return errs.length >= 2 && errs[Math.floor(errs.length / 2)] > MISS;
+  });
+}
+
+/**
+ * The heatings to learn from: logged before `before`, on this firmware (all
+ * when it isn't known). Two in a row where the learned forecast missed mean
+ * the machine heats differently now: only those and later ones count.
+ */
+export function learnPool(runs: HeatRun[], firmware?: string, before?: number): HeatPool | null {
+  let mine = runs.filter((r) => (before == null || r.start < before) && (r.curve?.length ?? 0) > 0
+    && (firmware == null || r.firmware === firmware));
+  let from = 0;
+  for (let i = 1; i < mine.length; i++) if (missed(mine[i - 1]) && missed(mine[i])) from = i - 1;
+  mine = mine.slice(from);
+  const out = mine.map((r): PoolRun => {
+    const start = r.water.addedAt ?? 0; // before the water went in, the tube says nothing
+    return {
+      rows: (r.curve ?? []).filter((c) => typeof c[1] === "number" && (c[0] ?? 0) >= start)
+        .map((c) => ({ t: c[0] as number, gT: r.target - (c[1] as number), gB: typeof c[5] === "number" ? r.target - c[5] : null })),
+      water: arrivalOf(r, "water", start), barDown: arrivalOf(r, "barDown", 0),
+    };
+  });
+  return out.length >= LEARN_MIN ? { runs: out } : null;
+}
+
+/**
+ * Seconds left, learnt from past heatings: in each, the moment most like now
+ * (the Bar down's distance to the target, and half the water's), and how long
+ * was left then; the median of the 5 most alike. Null with too few of them.
+ */
+export function learnedLeft(
+  pool: HeatPool | null | undefined, which: "water" | "barDown", target: number, tube: number, barDown: number | null | undefined,
+): number | null {
+  if (!pool) return null;
+  const gT = target - tube, gB = typeof barDown === "number" ? target - barDown : null;
+  const near: { d: number; left: number }[] = [];
+  for (const r of pool.runs) {
+    const A = r[which];
+    if (A == null) continue;
+    let best: { d: number; left: number } | null = null;
+    for (const row of r.rows) {
+      if (row.t > A) break;
+      const d = gB != null && row.gB != null ? Math.hypot(row.gB - gB, 0.5 * (row.gT - gT)) : Math.abs(row.gT - gT);
+      if (!best || d < best.d) best = { d, left: A - row.t };
+    }
+    if (best && best.d <= LEARN_FAR) near.push(best);
+  }
+  if (near.length < LEARN_MIN) return null;
+  const lefts = near.sort((a, b) => a.d - b.d).slice(0, LEARN_K).map((x) => x.left).sort((a, b) => a - b);
+  // Never 0 here: 0 means "there"
+  return Math.max(1, lefts[Math.floor(lefts.length / 2)]);
+}
+
+/** The water's forecast: seconds left (0 there), and whether past heatings told it */
+export function waterForecast(
+  samples: HeatSample[], target: number | null, current: number | null, pool?: HeatPool | null,
+): { left: number; how?: "learned" } | null {
+  if (target == null || current == null || !samples.length) return null;
+  if (current >= target - WATER_MARGIN) return { left: 0 };
+  const last = samples[samples.length - 1];
+  const learned = learnedLeft(pool, "water", target, current, last.barDown);
+  if (learned != null) return { left: learned, how: "learned" };
+  const left = rateLeft(samples, target, current);
+  return left == null ? null : { left };
+}
 
 /** Seconds left for the water to reach the target: 0 there, null when it can't tell */
-export function waterLeft(samples: HeatSample[], target: number | null, current: number | null): number | null {
-  if (target == null || current == null || samples.length < 4) return null;
-  if (current >= target - 0.3) return 0;
+export function waterLeft(samples: HeatSample[], target: number | null, current: number | null, pool?: HeatPool | null): number | null {
+  return waterForecast(samples, target, current, pool)?.left ?? null;
+}
+
+/** From how fast the tube climbed over the last ~30 s */
+function rateLeft(samples: HeatSample[], target: number, current: number): number | null {
+  if (samples.length < 4) return null;
   const last = samples[samples.length - 1];
   const from = samples.find((p) => last.t - p.t <= 30) ?? samples[0];
   const dt = last.t - from.t;
@@ -43,35 +168,40 @@ export type BarDownState =
   | { kind: "ready"; barDown: number }
   | { kind: "settled"; barDown: number }
   | { kind: "flat"; barDown: number }
-  | { kind: "eta"; barDown: number; left: number };
+  | { kind: "eta"; barDown: number; left: number; how?: "learned" };
 
 /**
  * Where the Bar down stands: within the margin (ready), barely climbing any
- * more (settled, under 0.1 °C a minute over 2 min), not climbing yet (flat), or
- * seconds left from how fast it climbed over the last ~60 s (eta).
+ * more (settled, under 0.1 °C a minute over 2 min), or seconds left (eta):
+ * learnt from past heatings when there are enough, else from how fast it
+ * climbed over the last ~60 s (and not climbing yet early on: flat).
  */
-export function barDownState(samples: HeatSample[], target: number | null, margin = BAR_DOWN_MARGIN): BarDownState | null {
+export function barDownState(
+  samples: HeatSample[], target: number | null, margin = BAR_DOWN_MARGIN, pool?: HeatPool | null,
+): BarDownState | null {
   if (target == null) return null;
   const pts = samples.filter((p) => typeof p.barDown === "number") as (HeatSample & { barDown: number })[];
   if (!pts.length) return null;
   const last = pts[pts.length - 1];
   const goal = target - margin;
   if (last.barDown >= goal) return { kind: "ready", barDown: last.barDown };
-  const from = pts.find((p) => last.t - p.t <= 60) ?? pts[0];
-  const dt = last.t - from.t;
-  if (dt < 15) return null;
-  const rate = (last.barDown - from.barDown) / dt;
-  // Not climbing in the first two minutes: it hasn't started yet. Later, a stop is "settled" (below)
-  if (rate < 0.005 && last.t - pts[0].t < 110) return { kind: "flat", barDown: last.barDown };
   const early = pts.find((p) => last.t - p.t <= 120) ?? pts[0];
   if (last.t - early.t >= 110 && ((last.barDown - early.barDown) / (last.t - early.t)) * 60 < 0.1) {
     return { kind: "settled", barDown: last.barDown };
   }
+  const learned = margin === BAR_DOWN_MARGIN ? learnedLeft(pool, "barDown", target, last.temp, last.barDown) : null;
+  if (learned != null) return { kind: "eta", barDown: last.barDown, left: learned, how: "learned" };
+  const from = pts.find((p) => last.t - p.t <= 60) ?? pts[0];
+  const dt = last.t - from.t;
+  if (dt < 15) return null;
+  const rate = (last.barDown - from.barDown) / dt;
+  // Not climbing in the first two minutes: it hasn't started yet. Later, a stop is "settled" (above)
+  if (rate < 0.005 && last.t - pts[0].t < 110) return { kind: "flat", barDown: last.barDown };
   return { kind: "eta", barDown: last.barDown, left: (goal - last.barDown) / rate };
 }
 
-/** A forecast: at second t of the heating, it said ready at second `at` */
-export interface HeatGuess { t: number; at: number }
+/** A forecast: at second t of the heating, it said ready at second `at` (learnt from past heatings, or from the climb) */
+export interface HeatGuess { t: number; at: number; how?: "learned" }
 
 /** What else is known about the heating, for a forecast that learns from past ones */
 export interface HeatContext {
@@ -81,6 +211,10 @@ export interface HeatContext {
   voltage?: number;
   /** The heating profile's name */
   profile?: string;
+  /** The machine's software version (a new one may heat differently) */
+  firmware?: string;
+  /** Past heatings to learn the forecast from (learnPool) */
+  pool?: HeatPool | null;
 }
 
 export interface HeatRun {
@@ -93,6 +227,8 @@ export interface HeatRun {
   startGroup?: Partial<Record<(typeof CURVE_COLS)[number], number>>;
   voltage?: number;
   profile?: string;
+  /** The machine's software version during this heating */
+  firmware?: string;
   /** Minutes since the last logged heating ended (a warm machine heats faster) */
   sincePrevMin?: number;
   /** Second of the heating the machine itself said it was ready (Brew to start) */
@@ -144,7 +280,7 @@ export function stepHeatRun(
 ): HeatRun | null {
   if (!samples.length || target == null) return run;
   const last = samples[samples.length - 1];
-  if (!run || run.start !== startMs || run.target !== target) {
+  if (!run || run.start !== startMs) {
     const first = samples[0];
     const prev = loadHeatRuns().filter((r) => r.start < startMs).pop();
     const prevEnd = prev ? prev.start + (prev.lastT ?? 0) * 1000 : null;
@@ -155,7 +291,10 @@ export function stepHeatRun(
       curve: [], water: { guesses: [] }, barDown: { guesses: [] },
     };
   }
+  // The goal can be known late (the recipe's): the same heating carries on
+  run.target = target;
   if (ctx.voltage != null) run.voltage = ctx.voltage;
+  if (ctx.firmware) run.firmware = ctx.firmware;
   if (ctx.profile) run.profile = ctx.profile;
   let changed = false;
   const due = (g: HeatGuess[]) => !g.length || last.t - g[g.length - 1].t >= EVERY;
@@ -182,14 +321,14 @@ export function stepHeatRun(
   }
 
   if (run.water.readyAt == null) {
-    const left = waterLeft(samples, target, last.temp);
-    if (left === 0) { run.water.readyAt = last.t; changed = true; }
-    else if (left != null && due(run.water.guesses)) { run.water.guesses.push({ t: Math.round(last.t), at: Math.round(last.t + left) }); }
+    const f = waterForecast(samples, target, last.temp, ctx.pool);
+    if (f?.left === 0) { run.water.readyAt = last.t; changed = true; }
+    else if (f && due(run.water.guesses)) { run.water.guesses.push({ t: Math.round(last.t), at: Math.round(last.t + f.left), ...(f.how ? { how: f.how } : {}) }); }
   }
   if (run.barDown.readyAt == null) {
-    const s = barDownState(samples, target);
+    const s = barDownState(samples, target, BAR_DOWN_MARGIN, ctx.pool);
     if (s?.kind === "ready" || s?.kind === "settled") { run.barDown.readyAt = last.t; run.barDown.how = s.kind; changed = true; }
-    else if (s?.kind === "eta" && due(run.barDown.guesses)) { run.barDown.guesses.push({ t: Math.round(last.t), at: Math.round(last.t + s.left) }); }
+    else if (s?.kind === "eta" && due(run.barDown.guesses)) { run.barDown.guesses.push({ t: Math.round(last.t), at: Math.round(last.t + s.left), ...(s.how ? { how: s.how } : {}) }); }
   }
   // Saved on news, and every 30 s so the curve isn't lost if the tablet sleeps
   if (changed || Math.floor(run.lastT / EVERY) !== Math.floor(before / EVERY)) saveRun(run);
@@ -197,6 +336,16 @@ export function stepHeatRun(
 }
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
+
+/**
+ * Heatings logged before the machine's software version was kept: they get
+ * the version seen now (the update that changes the heating hadn't come yet).
+ */
+export function stampFirmware(firmware: string): void {
+  const runs = loadHeatRuns();
+  if (!runs.some((r) => r.firmware == null)) return;
+  try { localStorage.setItem(KEY, JSON.stringify(runs.map((r) => (r.firmware == null ? { ...r, firmware } : r)))); } catch { /* storage full */ }
+}
 
 /** How long before the real arrival a forecast was made, in buckets */
 export const HEAT_BUCKETS = [

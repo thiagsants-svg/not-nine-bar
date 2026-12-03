@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { barDownState, heatErrors, loadHeatRuns, stepHeatRun, waterLeft, type HeatRun, type HeatSample } from "../heat-log";
+import {
+  barDownState, heatErrors, heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, waterForecast, waterLeft,
+  type HeatRun, type HeatSample,
+} from "../heat-log";
 
 const store: Record<string, string> = {};
 beforeEach(() => {
@@ -59,5 +62,78 @@ describe("heating forecast", () => {
     expect(cold.water.tubeMinAfter).toBeLessThan(50);
     expect(cold.water.guesses.every((g) => g.t >= 100)).toBe(true);
     expect(heatErrors(loadHeatRuns(), "water", "hot")).toHaveLength(3);
+  });
+
+  it("takes the recipe's temperature when the machine aims above it", () => {
+    expect(heatGoal(94, null)).toBe(94);
+    expect(heatGoal(null, 94)).toBe(94);
+    expect(heatGoal(100, 94)).toBe(94);
+    expect(heatGoal(92, 94)).toBe(92);
+  });
+});
+
+/** A heating that slows near the target, like the real ones: `speed` 1 = water at ~5 min, Bar down at ~7 */
+function heating(start: number, firmware: string, speed = 1): HeatRun {
+  let run: HeatRun | null = null;
+  const samples: HeatSample[] = [];
+  for (let t = 0; t <= 600; t++) {
+    const u = t * speed;
+    samples.push({ t, temp: 30 + 65 * (1 - Math.exp(-u / 70)), barDown: 30 + 64.5 * (1 - Math.exp(-u / 110)) });
+    run = stepHeatRun(run, samples, 94, start, { firmware });
+  }
+  return run!;
+}
+const curveAt = (speed: number, until: number): HeatSample[] =>
+  Array.from({ length: until + 1 }, (_, t) => ({ t, temp: 30 + 65 * (1 - Math.exp(-(t * speed) / 70)), barDown: 30 + 64.5 * (1 - Math.exp(-(t * speed) / 110)) }));
+
+describe("forecast learnt from past heatings", () => {
+  it("needs 3 heatings on the same firmware, then hits the slow end the climb's rate misses", () => {
+    for (let i = 0; i < 3; i++) heating(1_000 + i * 1_000_000, "M1556");
+    const runs = loadHeatRuns();
+    expect(learnPool(runs.slice(0, 2), "M1556")).toBeNull();
+    const pool = learnPool(runs, "M1556");
+    expect(pool?.runs).toHaveLength(3);
+    // 2 minutes in: the Bar down reaches 92 at ~357 s here
+    const now = curveAt(1, 120);
+    const bd = barDownState(now, 94, 2, pool);
+    expect(bd).toMatchObject({ kind: "eta", how: "learned" });
+    expect(bd && bd.kind === "eta" ? bd.left : 0).toBeCloseTo(237, -1);
+    // The climb's rate says much sooner
+    const line = barDownState(now, 94, 2, null);
+    expect(line && line.kind === "eta" ? line.left : 0).toBeLessThan(200);
+    expect(waterForecast(now, 94, now[now.length - 1].temp, pool)?.how).toBe("learned");
+  });
+  it("starts over on a new firmware, and keeps the old heatings", () => {
+    for (let i = 0; i < 3; i++) heating(1_000 + i * 1_000_000, "M1556");
+    expect(learnPool(loadHeatRuns(), "M1600")).toBeNull();
+    expect(loadHeatRuns()).toHaveLength(3);
+  });
+  it("starts over when it missed twice in a row on the same firmware (it heats differently)", () => {
+    for (let i = 0; i < 3; i++) heating(1_000 + i * 1_000_000, "M1556");
+    // Now it heats twice as fast: the learned forecast says too late, twice
+    for (let i = 3; i < 5; i++) {
+      const pool = learnPool(loadHeatRuns(), "M1556", 1_000 + i * 1_000_000);
+      let run: HeatRun | null = null;
+      const samples: HeatSample[] = [];
+      for (const p of curveAt(2, 600)) { samples.push(p); run = stepHeatRun(run, samples, 94, 1_000 + i * 1_000_000, { firmware: "M1556", pool }); }
+    }
+    const pool = learnPool(loadHeatRuns(), "M1556");
+    // Only the 2 new heatings: not enough yet, so it goes back to the climb's rate
+    expect(pool).toBeNull();
+  });
+  it("gives the heatings from before the version was kept the version seen now", () => {
+    heating(1_000, "");
+    stampFirmware("M1556");
+    expect(loadHeatRuns()[0].firmware).toBe("M1556");
+  });
+  it("keeps the same heating when the goal changes midway", () => {
+    let run: HeatRun | null = null;
+    const samples: HeatSample[] = [];
+    for (let t = 0; t <= 120; t++) {
+      samples.push({ t, temp: 30 + t * 0.3 });
+      run = stepHeatRun(run, samples, t < 60 ? 100 : 94, 5_000);
+    }
+    expect(run?.target).toBe(94);
+    expect(run?.curve?.[0][0]).toBe(0);
   });
 });

@@ -9,7 +9,7 @@
 import { activeTargets } from "@/lib/shot-facts";
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { HeatPoint, ShotPoint } from "@/components/shot-charts";
-import { stepHeatRun, type HeatRun } from "@/lib/heat-log";
+import { heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, type HeatPool, type HeatRun } from "@/lib/heat-log";
 import { barDownGo, type AutoBrew } from "@/lib/station/auto-brew";
 import { getMachineInfo } from "@/lib/machine-api";
 import { connectSocket, disconnectSocket, refreshNow } from "@/lib/machine-socket";
@@ -21,8 +21,10 @@ import { readingsOf } from "@/lib/station/readings";
 import type { ActionType, LiveStatus, LiveTemperatures } from "@/lib/types";
 
 export function useMachineLive({
-  onNotice, setError, setBusy, setTargetWeight, autoBrewRef, startedAtRef, onAutoBrewUsed,
+  onNotice, setError, setBusy, setTargetWeight, autoBrewRef, startedAtRef, onAutoBrewUsed, loadedRecipeRef,
 }: {
+  /** The recipe profile this page loaded (its name and temperature): the heating's goal while it is the one loaded */
+  loadedRecipeRef: MutableRefObject<{ name: string; temp: number } | null>;
   /** Auto brew just tapped Brew: it's for one shot, so the page turns it off */
   onAutoBrewUsed?: () => void;
   /** Machine message pushed over the socket (kept from the first render: use refs and setters only) */
@@ -57,6 +59,8 @@ export function useMachineLive({
   const [pistonPos, setPistonPos] = useState<number | null>(null);
   /** Last temperature target the machine reported (shown as "set" during the shot). */
   const [setTemp, setSetTemp] = useState<number | null>(null);
+  /** The heating's goal: the machine's target, or the recipe's when the machine aims above it (heatGoal) */
+  const [heatTarget, setHeatTarget] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const weightSamplesRef = useRef<{ t: number; w: number }[]>([]);
   const shotStartRef = useRef<number | null>(null);
@@ -84,6 +88,9 @@ export function useMachineLive({
         if (!isPurging(s)) setPistonPos(null);
         setConnected(true);
         if (s.setpoints?.temperature != null) setSetTemp(s.setpoints.temperature);
+        const lr = loadedRecipeRef.current;
+        const goal = heatGoal(s.setpoints?.temperature, lr && s.loaded_profile === lr.name ? lr.temp : null);
+        setHeatTarget(goal);
         const now = Date.now();
         // The readings, from wherever this machine puts them (see readings.ts)
         const r = readingsOf(s);
@@ -112,7 +119,7 @@ export function useMachineLive({
         if (autoBrewRef.current !== "off" && preShotRef.current && !autoFiredRef.current
             && now - startedAtRef.current < 15 * 60_000
             && isClickToStart(s)
-            && (autoBrewRef.current === "water" || barDownGo(heatRef.current, s.setpoints?.temperature))) {
+            && (autoBrewRef.current === "water" || barDownGo(heatRef.current, goal))) {
           autoFiredRef.current = true;
           autoBrewRef.current = "off";
           onAutoBrewUsed?.();
@@ -184,21 +191,42 @@ export function useMachineLive({
 
   // Heating forecast vs reality, logged on this device (lib/heat-log.ts); live machine only, not the demo
   const heatRunRef = useRef<HeatRun | null>(null);
-  /** The machine's mains voltage, read once (GET /machine) */
+  /** The machine's mains voltage and software version, read once (GET /machine) */
   const voltageRef = useRef<number | undefined>(undefined);
+  const firmwareRef = useRef<string | undefined>(undefined);
+  /** Past heatings the forecast learns from: picked once per heating (and again once the version is known) */
+  const poolKeyRef = useRef("");
+  const [heatPool, setHeatPool] = useState<HeatPool | null>(null);
   useEffect(() => {
-    if (heatStartRef.current == null) return;
+    const start = heatStartRef.current;
+    if (start == null) return;
     if (voltageRef.current === undefined) {
       voltageRef.current = 0; // asked once
-      getMachineInfo().then((i) => { voltageRef.current = i.mainVoltage || 0; }).catch(() => { voltageRef.current = undefined; });
+      getMachineInfo().then((i) => {
+        voltageRef.current = i.mainVoltage || 0;
+        firmwareRef.current = i.image_version || i.firmware || undefined;
+        if (firmwareRef.current) stampFirmware(firmwareRef.current);
+      }).catch(() => { voltageRef.current = undefined; });
     }
-    heatRunRef.current = stepHeatRun(heatRunRef.current, heatSamples, setTemp, heatStartRef.current, {
+    let pool = heatPool;
+    const key = `${start}|${firmwareRef.current ?? ""}`;
+    if (poolKeyRef.current !== key) {
+      poolKeyRef.current = key;
+      // Until the version is known, no learning: the old firmware's heatings might not apply
+      pool = firmwareRef.current ? learnPool(loadHeatRuns(), firmwareRef.current, start) : null;
+      setHeatPool(pool);
+    }
+    heatRunRef.current = stepHeatRun(heatRunRef.current, heatSamples, heatTarget, start, {
       voltage: voltageRef.current || undefined,
+      firmware: firmwareRef.current,
+      pool,
       profile: statusRef.current?.loaded_profile ?? undefined,
       machineReady: isClickToStart(statusRef.current),
       waitingForWater: isWaitingForWater(statusRef.current),
     });
-  }, [heatSamples, setTemp]);
+  // heatPool is set here, read only to reuse it
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heatSamples, heatTarget]);
 
   // Push collected shot points to the chart a few times per second
   useEffect(() => {
@@ -212,6 +240,6 @@ export function useMachineLive({
 
   return {
     connected, status, statusRef, preheatLeft, data, setData, grav, heatSamples, setHeatSamples,
-    preShot, setTemp, setSetTemp, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
+    preShot, setTemp, setSetTemp, heatTarget, heatPool, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
   };
 }

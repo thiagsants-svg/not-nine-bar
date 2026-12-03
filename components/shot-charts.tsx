@@ -17,7 +17,7 @@ import { memo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeatBar } from "@/components/station/heat-bar";
 import { TEMP_LABEL } from "@/lib/station/readings";
-import { BAR_DOWN_MARGIN, barDownState, waterLeft } from "@/lib/heat-log";
+import { BAR_DOWN_MARGIN, barDownState, waterLeft, type HeatPool } from "@/lib/heat-log";
 import { resistanceOf } from "@/lib/resistance";
 export { BAR_DOWN_MARGIN };
 import {
@@ -352,8 +352,10 @@ export const HEAT_SENSORS: { key: keyof HeatPoint; label: string; color: string 
  * climbing toward the target line.
  */
 export const HeatingProgress = memo(function HeatingProgress({
-  samples, target, current, title = "Heating", titleColor = "var(--heat)", hint = "Prep the puck and cup", clock = false, side = null,
+  samples, target, current, title = "Heating", titleColor = "var(--heat)", hint = "Prep the puck and cup", clock = false, side = null, pool = null,
 }: {
+  /** Past heatings the forecast learns from (lib/heat-log.ts); without them, from how fast it climbs */
+  pool?: HeatPool | null;
   samples: HeatPoint[];
   target: number | null;
   current: number | null;
@@ -375,9 +377,11 @@ export const HeatingProgress = memo(function HeatingProgress({
   // The water and the Bar down (closest to the puck, often the last to arrive) decide; the rest on demand
   const shown = allSensors ? present : present.filter((s) => s.key === "temp" || s.key === "barDown");
   const others = shown.filter((s) => s.key !== "temp");
-  const waterSecs = waterLeft(samples, target, current);
+  const waterSecs = waterLeft(samples, target, current, pool);
   const waterReady = waterSecs === 0;
-  const bd = barDownState(samples, target);
+  /** The machine heats past the target and comes back down */
+  const waterAbove = waterReady && target != null && current != null && current > target + 1;
+  const bd = barDownState(samples, target, BAR_DOWN_MARGIN, pool);
   const bdGoal = target != null ? target - BAR_DOWN_MARGIN : null;
   const minutes = (sec: number) => (sec < 60 ? "under a minute" : `about ${Math.round(sec / 60)} min`);
   const first = samples[0];
@@ -394,7 +398,7 @@ export const HeatingProgress = memo(function HeatingProgress({
         const bars = (target != null ? (
         <div className="flex flex-col gap-2">
           <HeatBar label="Water" value={current} start={typeof first?.temp === "number" ? first.temp : null} goal={target}
-            ready={waterReady} note={waterReady ? "ready" : waterSecs != null ? minutes(waterSecs) : null} />
+            ready={waterReady} note={waterAbove ? "above, settling" : waterReady ? "ready" : waterSecs != null ? minutes(waterSecs) : null} />
           {bd && bdGoal != null && (
             <HeatBar label="Bar down" value={bd.barDown} start={typeof first?.barDown === "number" ? first.barDown : null} goal={bdGoal}
               ready={bd.kind === "ready" || bd.kind === "settled"}
