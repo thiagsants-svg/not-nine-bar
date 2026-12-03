@@ -15,6 +15,7 @@
  * Preheat (toggle).
  */
 
+import type { LiveStatus } from "@/lib/types";
 import type { AutoBrew } from "@/lib/station/auto-brew";
 import { ShotConsole } from "@/components/station/shot-console";
 import { stageLog } from "@/lib/stage-log";
@@ -279,7 +280,7 @@ export default function StationPage() {
    * official "Start shot", loading starts the profile: it heats and waits.
    */
   async function startShot() {
-    if (!baseProfile) return;
+    if (!baseProfile || demo || demoHeat || demoPour !== null || demoPurge !== null) return;
     setBusy("load");
     setError(null);
     try {
@@ -390,8 +391,16 @@ export default function StationPage() {
   const stopQuiet = !!status && idle && !stopFirst;
 
   // ── Main button follows the flow (lib/station/main-button.ts) ──
+  // The offline previews (?demo=…) show the button and pill a real machine would, not "Connecting"
+  const demoStatus: LiveStatus | null = connected ? null
+    : demoHeat ? { name: "heating", extracting: false } as LiveStatus
+    : demoPurge !== null ? { name: "purge", extracting: false } as LiveStatus
+    : demoPour !== null ? { name: "Pressure Up", extracting: true } as LiveStatus
+    : demo ? { name: "idle", extracting: false } as LiveStatus
+    : null;
+  const shownStatus = demoStatus ?? status;
   const main = mainButton({
-    status, connected, hasProfile: !!baseProfile, elapsedText: fmtClock(elapsed),
+    status: shownStatus, connected: connected || !!demoStatus, hasProfile: !!baseProfile || !!demoStatus, elapsedText: fmtClock(elapsed),
     recipeHint: `${recipe.dose}g · ${formatRatio(recipe.ratio)} · ${beverageWeight(recipe)}g · ${recipe.temperature}°C · ${retractionFor(recipe)} ml${overCapacity(recipe) ? ` · ⚠ max ~${maxYieldFor(recipe.dose)} g` : ""}`,
   });
   const mainAction = main.action;
@@ -442,7 +451,7 @@ export default function StationPage() {
       <MachineNotice notices={notices} busy={noticeBusy} onRespond={respondToNotice} />
 
       <StationHeader title="Station" subtitle={status?.loaded_profile ? baseName(status.loaded_profile) : undefined}
-        pill={statusPill(status, connected, preheatLeft)}
+        pill={statusPill(shownStatus, connected || !!demoStatus, preheatLeft)}
         theme={theme} onToggleTheme={toggleTheme} menuDot={newsDot} />
 
       {/* In Chrome's tab the Station loses the top of the screen: offer the app, only while idle */}
