@@ -69,6 +69,7 @@ import { bluetoothSupported } from "@/lib/motto80";
 import { fmt, fmtClock, statusPill, explainError, actionWord } from "@/lib/station/format";
 import { useStationTheme } from "@/lib/station/use-theme";
 import { useStationScreen } from "@/lib/station/use-station-screen";
+import { useWakeLock } from "@/lib/use-wake-lock";
 import { useMachineNotices } from "@/lib/station/use-machine-notices";
 import { useMachineLive } from "@/lib/station/use-machine-live";
 import { useGrinder } from "@/lib/station/use-grinder";
@@ -376,6 +377,9 @@ export default function StationPage() {
     ? { pressure: demoEnd.pressure ?? 0, flow: demoPour !== null ? demoEnd.flow ?? 0 : 0, weight: demoEnd.weight ?? undefined, temp: demoEnd.temp ?? undefined }
     : readingsOf(status);
   const online = connected && !!status;
+  // The screen stays on only while the machine works (heating, waiting for Brew, the shot, the purge) or a demo plays;
+  // idle, the phone's own sleep setting applies (an AMOLED screen left on for hours keeps the same picture)
+  useWakeLock((online && !isIdle(status)) || demo || demoHeat || demoPour !== null || demoPurge !== null);
   /** Firmware or company news not seen yet: a dot on the menu (the text is on Community) */
   const newsDot = useNewsDot(online);
   // The machine hasn't answered for 8 s: say why and how to fix it, in the chart's place
