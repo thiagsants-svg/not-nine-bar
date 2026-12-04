@@ -148,6 +148,10 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   const [liftSince, setLiftSince] = useState<number | null>(null);
   /** Lifted and steady, but the server's reading isn't a drink (g it reads): the brew can still be finished */
   const [liftOdd, setLiftOdd] = useState<number | null>(null);
+  /** The empty scale's reading at "Weigh and brew" (without any offset) */
+  const [empty0, setEmpty0] = useState(0);
+  /** Everything was lifted off after the pours: the empty scale's reading then; the drink is weighed when the jar comes back */
+  const [emptyAt, setEmptyAt] = useState<number | null>(null);
   const [drainedAt, setDrainedAt] = useState<number | null>(null);
   const [kettleAtStart, setKettleAtStart] = useState<number | null>(null);
   /** Valve brewer (Hario Switch): s from the first pour when the valve was closed and opened */
@@ -209,14 +213,29 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   /** A valve brewer: the recipe has a valve, or the brewer typed is a Switch */
   const hasValve = !!recipe?.valve || /switch/i.test(setup.brewer);
 
-  // Brewer lifted: the low reading must hold 3 s and look like a server with a drink, else it was a swirl
+  // Brewer lifted: the low reading must hold 3 s and look like a server with a drink, else it was a swirl.
+  // Or everything lifted after the pours (brewer and jar): the empty scale is read again, and the drink is
+  // weighed when the jar comes back on its own
   useEffect(() => {
-    if (zeroed || assistPause) return;
+    if (assistPause) return;
+    const afterPours = poured > 20 && !det.pouring;
+    if (zeroed && !afterPours) return;
+    if ((stage === "brewing" || stage === "lift") && afterPours && stable && raw - offset - empty0 < 5) {
+      if (stage === "brewing") setEndAt(now); // eslint-disable-line react-hooks/set-state-in-effect
+      setStage("lift"); setEmptyAt(raw); setLiftSince(null); setLiftOdd(null);
+      return;
+    }
     const lifted = !det.pouring && brewerLifted(water, poured, brewer, dose);
-    if (stage === "brewing" && lifted) { setEndAt(now); setLiftSince(now); setStage("lift"); } // eslint-disable-line react-hooks/set-state-in-effect
-    if (stage === "lift" && !lifted) { setEndAt(null); setLiftSince(null); setStage("brewing"); }
-    // Lifted with the drip assist still on top: its weight is no longer on the scale, so it's not set aside any more
-    const drinkNow = raw + (assist ?? 0) - server0;
+    if (stage === "brewing" && lifted) { setEndAt(now); setLiftSince(now); setStage("lift"); }
+    if (stage === "lift" && !lifted) { setEndAt(null); setLiftSince(null); setEmptyAt(null); setStage("brewing"); }
+    // The jar back on the empty scale: its reading counts from now
+    if (stage === "lift" && emptyAt != null && liftSince == null) {
+      if (raw - emptyAt > 20) setLiftSince(now);
+      return;
+    }
+    // Lifted with the drip assist still on top: its weight is no longer on the scale, so it's not set aside any more.
+    // After everything was lifted: the jar's reading over the empty scale, less the jar
+    const drinkNow = emptyAt != null && server ? raw - emptyAt - server.grams : raw + (assist ?? 0) - server0;
     const settled = stage === "lift" && lifted && stable && liftSince != null && now - liftSince >= 3;
     setLiftOdd(settled && !!server && !(drinkNow > 0.2 * poured && drinkNow < poured + 5) ? Math.round(drinkNow) : null);
     // No saved server: the drink isn't weighed (typed on the result, if wanted)
@@ -224,7 +243,7 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
     else if (settled && drinkNow > 0.2 * poured && drinkNow < poured + 5) {
       setDrink(Math.round(drinkNow * 10) / 10); setStage("result");
     }
-  }, [stage, det.pouring, water, poured, brewer, dose, now, stable, raw, server0, liftSince, zeroed, server, assistPause, assist]);
+  }, [stage, det.pouring, water, poured, brewer, dose, now, stable, raw, server0, liftSince, zeroed, server, assistPause, assist, offset, empty0, emptyAt]);
 
   // Getting ready: every steady reading is kept, so the coffee is the last step up whatever came before (a rinse)
   useEffect(() => {
@@ -260,12 +279,12 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
 
   const reset = () => {
     setStage("setup"); setDet(newDetector()); setAll([]); setEndAt(null); setDrink(null); setTypedDose(""); setTareAt(null);
-    setOffset(0); setLiftSince(null); setDrainedAt(null); setKettleAtStart(null);
+    setOffset(0); setLiftSince(null); setEmptyAt(null); setDrainedAt(null); setKettleAtStart(null);
     setValveClosedAt(null); setValveOpenedAt(null); setAssist(null); setAssistPause(null);
   };
   const cancel = () => { if (window.confirm("Stop this brew? Nothing will be saved.")) reset(); };
   const finishNow = () => { setEndAt(Math.max(now, wall)); setStage("result"); };
-  const resume = () => { setEndAt(null); setDrink(null); setLiftSince(null); setStage("brewing"); };
+  const resume = () => { setEndAt(null); setDrink(null); setLiftSince(null); setEmptyAt(null); setStage("brewing"); };
   /** The machine tared: shift every reading back by what it took off */
   const undoTare = () => setOffset((o) => o + lastLoaded - (raw - o));
 
@@ -358,7 +377,7 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
         <button className={primary} onClick={() => {
           // The scale is empty now: the page's zero. A saved server's weight is added, so its step is skipped
           setPlateaus([raw]); setTypedDose("");
-          setServer0(server ? raw + server.grams : 0); setStage("prep");
+          setServer0(server ? raw + server.grams : 0); setEmpty0(raw - offset); setStage("prep");
         }}>Weigh and brew</button>
         <p className="-mt-2 text-sm text-[var(--ink)]/65">Start with the scale empty: the page zeroes itself (nothing is sent to the machine).</p>
       </div>
@@ -450,7 +469,7 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
           </div>
           {busy && <Cue tone="warn" text="The machine is brewing or heating: its scale belongs to the shot. Pour-over is paused." />}
           {scaleQuiet && <Cue tone="warn" text="Scale not responding: reconnecting… The clock keeps running." />}
-          {zeroed && (
+          {zeroed && !(poured > 20 && !det.pouring) && (
             <div className="grid gap-2 rounded-lg bg-[var(--warn)]/15 p-3">
               <p className="text-lg font-semibold">The scale reads 0: was it tared, or was everything lifted?</p>
               <div className="flex flex-wrap items-center gap-2">
@@ -465,7 +484,17 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
             <Big label="Flow" value={`${Math.max(0, flow).toFixed(1)} g/s`} sub={g?.phase === "pour" ? `aim ${g.flow.toFixed(1)}` : null} />
           </div>
           {stage === "ready" && <Cue tone="info" text={recipe ? `Start the first pour: ${recipe.pours[0].grams} g. The clock starts with it.` : "Start pouring: the clock starts with the first pour."} />}
-          {stage === "lift" && (liftOdd == null
+          {stage === "lift" && emptyAt != null && liftSince == null ? (
+            <div className="grid gap-2 rounded-lg bg-[var(--accent)]/15 p-3">
+              <p className="text-lg font-semibold">
+                {server ? `Put the ${server.name} back on the scale to weigh the drink.` : "Put the jar back: with no saved jar, the drink is typed on the next screen."}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-[var(--ink)]/70">Nothing was lifted?</span>
+                <button className={ghost} onClick={() => { undoTare(); setEmptyAt(null); setEndAt(null); setStage("brewing"); }}>It was tared: carry on</button>
+              </div>
+            </div>
+          ) : stage === "lift" && (liftOdd == null
             ? <Cue tone="info" text="Brewer off the server: weighing the drink in a moment. Swirling? Put it back and the brew carries on." />
             : <Cue tone="warn" text={`Couldn't weigh the drink: the server reads ${liftOdd} g, not a drink of this brew (was something on the scale when the server was picked?). Finish and type it.`} />)}
           {g?.valve && (g.valve.action === "close"

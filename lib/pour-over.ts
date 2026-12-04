@@ -88,6 +88,8 @@ export function step(d: Detector, s: Sample): Detector {
       calmSince ??= s.t;
       if (s.t - calmSince >= STOP_HOLD) {
         cur.end = calmSince - (t0 ?? 0);
+        // Where the water settled, not the top of a swirl during the pour
+        cur.to = Math.max(cur.from, w);
         pouring = false;
         calmSince = null;
         // A bump or a hand on the brewer, not a pour: forget it (and the clock, if it was the first)
@@ -349,17 +351,35 @@ export function deleteBrew(id: string): PourBrew[] {
   return list;
 }
 
-/** Thins the samples to about two a second, for keeping */
+/** Half the window a swirl is smoothed over, s: a bump shorter than this goes */
+const DESPIKE_S = 2.5;
+
+/**
+ * Thins the samples to about two a second, for keeping, without the swirls:
+ * the water on the scale only climbs (dripping moves it from the brewer to the
+ * server), so a running median takes out the bumps of a swirl or a stir and
+ * keeps every pour as it was. The last seconds narrow the window down to the
+ * newest reading, which stays as read.
+ */
 export function thinCurve(samples: Sample[], t0: number): [number, number][] {
-  const out: [number, number][] = [];
+  const pts: [number, number][] = [];
   let next = -Infinity;
   for (const s of samples) {
     const t = s.t - t0;
     if (t < -1 || t < next) continue;
-    out.push([Math.round(t * 10) / 10, Math.round(s.w * 10) / 10]);
+    pts.push([t, s.w]);
     next = t + 0.5;
   }
-  return out;
+  if (!pts.length) return [];
+  const first = pts[0][0], last = pts[pts.length - 1][0];
+  return pts.map(([t], i) => {
+    const h = Math.min(DESPIKE_S, t - first, last - t);
+    const win: number[] = [];
+    for (let j = i; j >= 0 && t - pts[j][0] <= h; j--) win.push(pts[j][1]);
+    for (let j = i + 1; j < pts.length && pts[j][0] - t <= h; j++) win.push(pts[j][1]);
+    win.sort((x, y) => x - y);
+    return [Math.round(t * 10) / 10, Math.round(win[Math.floor(win.length / 2)] * 10) / 10];
+  });
 }
 
 export const fmtClock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;

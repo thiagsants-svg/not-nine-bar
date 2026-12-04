@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brewerLifted, guide, newDetector, scaleRecipe, step, DEFAULT_RECIPES, type Sample } from "../pour-over";
+import { brewerLifted, guide, newDetector, scaleRecipe, step, thinCurve, DEFAULT_RECIPES, type Sample } from "../pour-over";
 
 /** 10 Hz samples: pour 3 g/s from 1 s to 11 s (30 g), rest, pour again 20 s–30 s (+60 g) */
 function brew(): Sample[] {
@@ -87,5 +87,25 @@ describe("valve brewers (Hario Switch)", () => {
     expect(big.valve!.closeAt).toBeGreaterThan(hybrid.valve!.closeAt);
     expect(big.valve!.openAt).toBeGreaterThan(hybrid.valve!.openAt);
     expect(scaleRecipe(immersion, 20).valve!.closeAt).toBe(0);
+  });
+});
+
+describe("pour-over curve", () => {
+  it("takes out a swirl's bump and keeps the pours", () => {
+    // 10 Hz: pour to 120 g over 0–40 s, steady, a swirl 60–62 s (up to 250 g), steady again
+    const s: Sample[] = [];
+    for (let i = 0; i <= 900; i++) {
+      const t = i / 10;
+      const w = t < 40 ? t * 3 : t >= 60 && t < 62 ? 250 : 120;
+      s.push({ t, w });
+    }
+    const c = thinCurve(s, 0);
+    expect(Math.max(...c.map(([, w]) => w))).toBe(120);
+    expect(c.find(([t]) => t === 20)?.[1]).toBe(60);
+    expect(c[c.length - 1]).toEqual([90, 120]);
+  });
+  it("leaves the newest reading as read", () => {
+    const s: Sample[] = Array.from({ length: 51 }, (_, i) => ({ t: i / 10, w: i < 50 ? 100 : 180 }));
+    expect(thinCurve(s, 0).pop()).toEqual([5, 180]);
   });
 });
