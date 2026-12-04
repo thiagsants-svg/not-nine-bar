@@ -37,8 +37,7 @@ export function BarDownCard({ shots, tick }: {
     <section className="mt-8">
       <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--ink)]/70">Group temperature at the start (Bar down)</h2>
       <p className="mt-1 text-sm text-[var(--ink)]/70">
-        Bar down is the group&apos;s lowest thermometer, by the puck: how far below the target it was when each shot started.
-        Your hypothesis: waiting until it&apos;s within {READY_MARGIN} °C gives better shots. Read from the shots the machine keeps.
+        Bar down: the group&apos;s lowest thermometer, by the puck. Does waiting until it&apos;s within {READY_MARGIN} °C help? It needs rated shots.
       </p>
       {groups.rows === 0 ? (
         <p className="mt-3 text-sm text-[var(--ink)]/65">No shot read yet: it fills in while the piston card reads the machine&apos;s shots.</p>
@@ -65,8 +64,7 @@ export function BarDownCard({ shots, tick }: {
         </table>
       )}
       <p className="mt-2 text-sm text-[var(--ink)]/65">
-        The first shots of a session or of a new bag are often both colder and less dialled in, so this table alone can mislead.
-        To settle it: same coffee and recipe, alternate waiting and not waiting for 4–6 pairs, and measure each with the refractometer.
+        Early shots of a session or a new bag are colder and less dialled in. To be sure: same coffee, alternate waiting and not.
       </p>
     </section>
   );

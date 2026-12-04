@@ -302,6 +302,11 @@ export default function BluetoothPage() {
         Your gear and the AI that reviews your shots. Pair and test the grinder and the refractometer any time, and read the kettle on your Wi-Fi.
         A device takes one connection at a time: close the maker&apos;s app first. Leaving this page disconnects them, so the Station can use them again.
       </p>
+      {/* A tablet left on the machine came apart: the heat softened its glue */}
+      <p className="rounded-md border border-[var(--warn)]/40 bg-[var(--warn)]/10 p-3 text-sm">
+        <b>Keep the phone or tablet off the machine</b>: the heat from its top and sides can soften a screen&apos;s glue.
+        Use a stand beside it, and don&apos;t leave it charging in the heat.
+      </p>
       {!supported && <p className="rounded-md bg-red-600/10 p-3 text-sm">This browser has no Bluetooth for web pages. Use Chrome on Android or a computer.</p>}
       <GrinderCard />
       <DifluidCard />

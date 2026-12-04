@@ -48,8 +48,8 @@ export function InstallHint() {
     <div className="flex shrink-0 items-center gap-3 rounded-md border border-[var(--ink)]/20 bg-[var(--ink)]/[0.04] py-1.5 pl-3 pr-1.5 text-sm">
       <MonitorDown className="h-5 w-5 shrink-0 text-[var(--ink)]/70" aria-hidden />
       <p className="min-w-0 flex-1 text-[var(--ink)]/85">
-        <b>Install as an app</b>: the Station gets the whole screen, no tabs or address bar.
-        {!prompt && <span className="text-[var(--ink)]/70"> In Chrome: ⋮ menu → Add to home screen.</span>}
+        <b>Install as an app</b> for the full screen.
+        {!prompt && <span className="text-[var(--ink)]/70"> Chrome ⋮ → Add to home screen.</span>}
       </p>
       {prompt && (
         <button type="button"

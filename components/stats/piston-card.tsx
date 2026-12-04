@@ -87,8 +87,7 @@ export function PistonCard({ onRead }: { onRead?: () => void } = {}) {
     <section aria-labelledby="piston-title">
       <p id="piston-title" className={section}>Piston health</p>
       <p className="mt-1 text-sm text-[var(--ink)]/75">
-        How hard the motor works to lift the piston after each shot. It rises as the seal dries, and drops
-        after greasing. Read from the shots the machine keeps; nothing is sent to it.
+        How hard the motor works to lift the piston. It rises as the seal dries, drops after greasing.
       </p>
 
       {progress && (
