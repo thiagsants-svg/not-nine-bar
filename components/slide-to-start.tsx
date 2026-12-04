@@ -25,6 +25,8 @@ export function SlideToStart({
   /** Travel of the knob, measured when a drag starts */
   const [span, setSpan] = useState(1);
   const progress = Math.min(1, x / Math.max(1, span));
+  /** "Slide to heat" → "Heat" */
+  const short = label.replace(/^slide to\s+/i, "").replace(/^./, (c) => c.toUpperCase());
 
   const max = () => {
     const t = track.current, k = knob.current;
@@ -39,8 +41,11 @@ export function SlideToStart({
       {/* label fades as the knob moves */}
       <div className="pointer-events-none flex w-full flex-col items-center justify-center gap-1 pl-16"
         style={{ opacity: Math.max(0.15, 1 - progress) }}>
-        <span className="flex items-center gap-1.5 text-3xl font-bold landscape:text-2xl side:text-base side:whitespace-nowrap">
-          {label} <ChevronsRight className="h-7 w-7 side:h-5 side:w-5 animate-pulse" />
+        <span className="flex items-center gap-1.5 text-3xl font-bold landscape:text-2xl side:text-lg side:whitespace-nowrap">
+          {/* A phone on its side has little room beside the knob: just the verb ("Heat"), the arrows say slide */}
+          <span className="side:hidden">{label}</span>
+          <span className="hidden side:inline">{short}</span>
+          <ChevronsRight className="h-7 w-7 side:h-5 side:w-5 animate-pulse" />
         </span>
         {hint && <span className="text-sm font-medium opacity-75 side:hidden">{hint}</span>}
       </div>
