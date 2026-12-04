@@ -146,6 +146,8 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   const [lastLoaded, setLastLoaded] = useState(0);
   /** When the low "brewer lifted" reading began (s) */
   const [liftSince, setLiftSince] = useState<number | null>(null);
+  /** Lifted and steady, but the server's reading isn't a drink (g it reads): the brew can still be finished */
+  const [liftOdd, setLiftOdd] = useState<number | null>(null);
   const [drainedAt, setDrainedAt] = useState<number | null>(null);
   const [kettleAtStart, setKettleAtStart] = useState<number | null>(null);
   /** Valve brewer (Hario Switch): s from the first pour when the valve was closed and opened */
@@ -216,6 +218,7 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
     // Lifted with the drip assist still on top: its weight is no longer on the scale, so it's not set aside any more
     const drinkNow = raw + (assist ?? 0) - server0;
     const settled = stage === "lift" && lifted && stable && liftSince != null && now - liftSince >= 3;
+    setLiftOdd(settled && !!server && !(drinkNow > 0.2 * poured && drinkNow < poured + 5) ? Math.round(drinkNow) : null);
     // No saved server: the drink isn't weighed (typed on the result, if wanted)
     if (settled && !server) { setDrink(null); setStage("result"); }
     else if (settled && drinkNow > 0.2 * poured && drinkNow < poured + 5) {
@@ -462,7 +465,9 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
             <Big label="Flow" value={`${Math.max(0, flow).toFixed(1)} g/s`} sub={g?.phase === "pour" ? `aim ${g.flow.toFixed(1)}` : null} />
           </div>
           {stage === "ready" && <Cue tone="info" text={recipe ? `Start the first pour: ${recipe.pours[0].grams} g. The clock starts with it.` : "Start pouring: the clock starts with the first pour."} />}
-          {stage === "lift" && <Cue tone="info" text="Brewer off the server: weighing the drink in a moment. Swirling? Put it back and the brew carries on." />}
+          {stage === "lift" && (liftOdd == null
+            ? <Cue tone="info" text="Brewer off the server: weighing the drink in a moment. Swirling? Put it back and the brew carries on." />
+            : <Cue tone="warn" text={`Couldn't weigh the drink: the server reads ${liftOdd} g, not a drink of this brew (was something on the scale when the server was picked?). Finish and type it.`} />)}
           {g?.valve && (g.valve.action === "close"
             ? <Cue tone="go" blink={g.valve.inS <= 5} text={g.valve.inS > 0.5 ? `Close the valve in ${Math.ceil(g.valve.inS)} s` : "Close the valve now"} />
             : valveClosedAt != null && <Cue tone={g.valve.inS <= 5 ? "go" : "info"} blink={g.valve.inS <= 5}
@@ -523,6 +528,8 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
           )}
           <div className="flex justify-between gap-2">
             {stage === "brewing" && <button className={`${primary} flex-1`} onClick={finishNow}>Finish without lifting</button>}
+            {/* Lifted: it finishes by itself once the drink is weighed; this one never leaves it stuck */}
+            {stage === "lift" && <button className={`${primary} flex-1`} onClick={() => { setDrink(null); setStage("result"); }}>Finish: type the drink</button>}
             <button className={`${ghost} ml-auto`} onClick={cancel}>Cancel brew</button>
           </div>
         </div>
