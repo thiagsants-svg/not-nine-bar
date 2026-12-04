@@ -53,6 +53,7 @@ import { cachedReadings, daySec, listMaintenance } from "@/lib/piston-store";
 import { outlook } from "@/lib/piston";
 import type { PistonDue } from "@/components/recent-shots";
 import { refreshNow } from "@/lib/machine-socket";
+import { dismissMachineUpdate, machineVersion, noteMachineVersion, pendingMachineUpdate, type MachineUpdate } from "@/lib/machine-update";
 import { executeAction, getHistoryLight, getHistoryPicked, getMachineInfo, getSettings, listProfiles, loadProfileInline, updateSettings } from "@/lib/machine-api";
 import { pickRecentShots } from "@/lib/coffee-history";
 import { getSavedIp, useRequireConnection } from "@/lib/connection-store";
@@ -122,6 +123,8 @@ export default function StationPage() {
   const demoPurgeOn = demoPurge !== null;
   /** Grease past its interval (Stats → Piston health): one line on the idle screen */
   const [maintenanceDue, setMaintenanceDue] = useState<PistonDue | null>(null);
+  /** The machine's software changed since it was last seen here: one line on the idle screen until dismissed */
+  const [machineUpdate, setMachineUpdate] = useState<MachineUpdate | null>(null);
   /** /station/?demo=pour: the simulated shot still to be played, point by point */
   const [demoPour, setDemoPour] = useState<ShotPoint[] | null>(null);
   /** When Skip stage was tapped in this shot (shot clock, ms), for the console's log */
@@ -389,8 +392,12 @@ export default function StationPage() {
     if (online && !wasOnlineRef.current) {
       setError((e) => (e && /reach the machine|didn't answer|Connection/i.test(e) ? null : e));
       if (profiles.length === 0 && !demo) loadProfiles();
-      // Its network name, for "Find machine" (read only)
-      if (!demo && !getSavedHostname()) getMachineInfo().then((i) => saveHostname(i.hostname)).catch(() => {});
+      // Its network name, for "Find machine", and its software version (read only)
+      if (!demo) getMachineInfo().then((i) => {
+        if (!getSavedHostname()) saveHostname(i.hostname);
+        noteMachineVersion(machineVersion(i));
+        setMachineUpdate(pendingMachineUpdate());
+      }).catch(() => {});
     }
     wasOnlineRef.current = online;
   // loadProfiles only uses setters
@@ -615,6 +622,7 @@ export default function StationPage() {
                   // The profile's tip for its first few shots here; after that it stays on the profile's page
                   profileTip={baseProfile && profileShotCount(baseProfile.id) < TIP_SHOTS ? { name: baseProfile.name, tips: profileTips(baseProfile.display?.description) } : null}
                   maintenanceDue={maintenanceDue}
+                  machineUpdate={machineUpdate ? { to: machineUpdate.to, onDismiss: () => { dismissMachineUpdate(); setMachineUpdate(null); } } : null}
                   // A shot that ended without a rating (the page reloaded, the tablet slept): Rate on its row
                   unrated={online && unrated ? { startedAt: unrated.startedAt, onRate: rateUnrated } : null} />
               )

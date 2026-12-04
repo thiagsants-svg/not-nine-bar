@@ -12,6 +12,7 @@ import type { HeatPoint, ShotPoint } from "@/components/shot-charts";
 import { heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, type HeatPool, type HeatRun } from "@/lib/heat-log";
 import { barDownGo, type AutoBrew } from "@/lib/station/auto-brew";
 import { getMachineInfo } from "@/lib/machine-api";
+import { machineVersion } from "@/lib/machine-update";
 import { connectSocket, disconnectSocket, refreshNow } from "@/lib/machine-socket";
 import { executeAction, type MachineNotification } from "@/lib/machine-api";
 import { getSavedIp } from "@/lib/connection-store";
@@ -204,7 +205,7 @@ export function useMachineLive({
       voltageRef.current = 0; // asked once
       getMachineInfo().then((i) => {
         voltageRef.current = i.mainVoltage || 0;
-        firmwareRef.current = i.image_version || i.firmware || undefined;
+        firmwareRef.current = machineVersion(i);
         if (firmwareRef.current) stampFirmware(firmwareRef.current);
       }).catch(() => { voltageRef.current = undefined; });
     }

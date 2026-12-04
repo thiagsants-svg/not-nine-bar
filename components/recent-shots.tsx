@@ -12,7 +12,7 @@ import { sameCoffee } from "@/lib/recipe";
 import { shotGrindLabel } from "@/lib/coffee-history";
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Frown, Smile, Wrench, X } from "lucide-react";
+import { ChevronDown, Frown, RefreshCw, Smile, Wrench, X } from "lucide-react";
 /** The piston's measured effort past the "soon" or "due" level (Stats → Piston health) */
 export interface PistonDue { status: "soon" | "due"; change: number; lastDay: string | null }
 import { ShotPlot } from "@/components/shot-charts";
@@ -54,8 +54,10 @@ function rateButton(onRate: () => void) {
 }
 
 export function RecentShots({
-  coffee, shots, temp, target, plan, profileTip, maintenanceDue, unrated,
+  coffee, shots, temp, target, plan, profileTip, maintenanceDue, unrated, machineUpdate,
 }: {
+  /** The machine's software was updated: what relearns and what to check, until dismissed */
+  machineUpdate?: { to: string; onDismiss: () => void } | null;
   /** A shot that ended without a rating: a Rate button on its row (or above the list) */
   unrated?: { startedAt: number; onRate: () => void } | null;
   /** Grease reminder from the measured piston effort */
@@ -103,6 +105,19 @@ export function RecentShots({
         </button>
       )}
 
+      {machineUpdate && (
+        <div className="mt-2 flex shrink-0 items-center gap-1 rounded-md border border-[var(--accent)]/40 bg-[var(--accent)]/10 pr-1 text-sm">
+          <RefreshCw className="ml-3 h-4 w-4 shrink-0 text-[var(--accent)]" />
+          <span className="min-w-0 flex-1 px-2 py-1.5 text-[var(--ink)]/85">
+            <b>Machine updated</b> ({machineUpdate.to}): the heating forecast relearns over the next 3 heatings.
+            On the first shot, check the recipe loads, the retraction comes back after and the console shows the stages.
+          </span>
+          <button type="button" aria-label="Dismiss" title="Dismiss" onClick={machineUpdate.onDismiss}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--ink)]/60 active:bg-[var(--ink)]/10">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+      )}
       {maintenanceDue && !maintHidden && (
         <div className="mt-2 flex shrink-0 items-center gap-1 rounded-md border border-[var(--bad)]/40 bg-[var(--bad)]/10 pr-1 text-sm">
         <Link href="/stats/#piston-title"
