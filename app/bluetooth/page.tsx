@@ -293,6 +293,30 @@ function KettleCard() {
   );
 }
 
+/**
+ * Chrome remembers a paired device across visits only with its newer Bluetooth
+ * permissions (a flag on many phones). Without it, every reopened page asks to
+ * pick the grinder and the R2 again: say so, and how to turn it on.
+ */
+function ChromeForgets() {
+  const [forgets, setForgets] = useState(false);
+  useEffect(() => {
+    const bt = (navigator as unknown as { bluetooth?: { getDevices?: () => Promise<unknown[]> } }).bluetooth;
+    if (!bt) return;
+    const paired = ["metbarista_grinder_access_v2", "metbarista_difluid_access"].some((k) => localStorage.getItem(k));
+    if (!bt.getDevices) { setForgets(true); return; } // eslint-disable-line react-hooks/set-state-in-effect
+    if (paired) bt.getDevices().then((d) => setForgets(d.length === 0), () => setForgets(true));
+  }, []);
+  if (!forgets) return null;
+  return (
+    <p className="rounded-md border border-[var(--warn)]/40 bg-[var(--warn)]/10 p-3 text-sm">
+      <b>Chrome here forgets paired devices</b>, so the grinder and the R2 ask to be picked again each time.
+      To make it remember: in Chrome open <code>chrome://flags</code>, search <i>Web Bluetooth new permissions backend</i>,
+      set it to Enabled and tap Relaunch. Then connect each device here once more.
+    </p>
+  );
+}
+
 export default function BluetoothPage() {
   // true on the server render, the real answer once in the browser (no hydration mismatch)
   const supported = useSyncExternalStore(noSubscribe, bluetoothSupported, () => true);
@@ -307,6 +331,7 @@ export default function BluetoothPage() {
         <b>Keep the phone or tablet off the machine</b>: the heat from its top and sides can soften a screen&apos;s glue.
         Use a stand beside it, and don&apos;t leave it charging in the heat.
       </p>
+      <ChromeForgets />
       {!supported && <p className="rounded-md bg-red-600/10 p-3 text-sm">This browser has no Bluetooth for web pages. Use Chrome on Android or a computer.</p>}
       <GrinderCard />
       <DifluidCard />
