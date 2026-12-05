@@ -1,6 +1,6 @@
 # Not Nine Bar
 
-**Espresso shouldn't be nine bar.** A station for the [Meticulous](https://meticuloushome.com) espresso machine: recipe, grinder, refractometer and every shot's curve, on a tablet next to the machine.
+**Pressure is a variable, not a rule.** A station for the [Meticulous](https://meticuloushome.com) espresso machine: recipe, grinder, refractometer and every shot's curve, on a tablet next to the machine.
 
 *An independent, unofficial app: not affiliated with or endorsed by Meticulous Home, Inc. "Meticulous" is their trademark. For problems with the machine itself, contact [Meticulous support](https://meticuloushome.com/pages/support).*
 

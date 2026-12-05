@@ -1,7 +1,7 @@
 {
   "name": "Not Nine Bar",
   "short_name": "Not9Bar",
-  "description": "A station for your Meticulous. Because espresso shouldn't be nine bar.",
+  "description": "A station for your Meticulous. Pressure is a variable, not a rule.",
   "start_url": "./station/",
   "scope": "./",
   "display": "standalone",

@@ -4,7 +4,7 @@
  */
 
 export const APP_NAME = "Not Nine Bar";
-export const APP_TAGLINE = "A station for your Meticulous. Because espresso shouldn't be nine bar.";
+export const APP_TAGLINE = "A station for your Meticulous. Pressure is a variable, not a rule.";
 export const SITE_URL = "https://not9bar.com";
 export const REPO = "thiagsants-svg/not-nine-bar";
 export const REPO_URL = `https://github.com/${REPO}`;

@@ -86,7 +86,7 @@ export default function HomePage() {
           <BrandMark className="mx-auto mb-6 h-16 w-16" />
           <h1 className="text-5xl sm:text-6xl font-extrabold tracking-tight mb-5">{APP_NAME}</h1>
           <p className="text-xl text-[var(--ink)]/85 max-w-xl mx-auto mb-3 leading-snug">
-            Espresso shouldn&apos;t be nine bar.
+            Pressure is a variable, not a rule.
           </p>
           <p className="text-base text-[var(--ink)]/75 max-w-xl mx-auto mb-10 leading-relaxed">
             A station for the Meticulous: recipe, grinder, refractometer and every shot&apos;s curve,
