@@ -290,6 +290,28 @@ export function baseName(name: string): string {
 /** Tag on every profile the Station loads (plain ASCII, like the rest of the description) */
 export const LOADED_BY = "via not9bar";
 
+/** The machine refuses a profile whose display.shortDescription is longer (HTTP 400) */
+export const SHORT_DESCRIPTION_MAX = 100;
+
+/**
+ * The shot's description, within the machine's limit. When it doesn't fit, the
+ * grinder's feed and speed go first, then the "via" tag, then the coffee's name is cut.
+ */
+export function shotDescription(r: Recipe): string {
+  const recipe = `Recipe: ${r.dose}g ${formatRatio(r.ratio)} ${r.temperature}C`;
+  const join = (...p: string[]) => p.filter(Boolean).join(" | ");
+  const full = shotNotesText(r);
+  const lean = full.replace(/ feed [\d.]+| [\d.]+rpm/g, "");
+  for (const text of [join(recipe, full, LOADED_BY), join(recipe, lean, LOADED_BY), join(recipe, lean)]) {
+    if (text.length <= SHORT_DESCRIPTION_MAX) return text;
+  }
+  // Still too long: shorten the coffee's name, keep the grind whole
+  const grind = /Grind: .*$/.exec(lean)?.[0] ?? "";
+  const room = SHORT_DESCRIPTION_MAX - join(recipe, "Coffee: ", grind).length;
+  const coffee = r.coffee?.trim() ? `Coffee: ${asciiName(r.coffee).slice(0, Math.max(0, room)).trim()}` : "";
+  return join(recipe, room > 3 ? coffee : "", grind).slice(0, SHORT_DESCRIPTION_MAX);
+}
+
 /** Copy of the base profile with this shot's temperature and yield. */
 export function buildShotProfile(base: Profile, r0: Recipe): Profile {
   // Whatever the recipe came from (wheels, a plan, a backup), only sane numbers reach the machine
@@ -302,8 +324,7 @@ export function buildShotProfile(base: Profile, r0: Recipe): Profile {
   // coffee and grind split its stats into dozens of lines. The recipe rides in the description.
   copy.name = baseName(base.name);
   // Says where it came from, so anyone reading the shot (Meticulous support too) knows a third-party app loaded it
-  const notes = [`Recipe: ${r.dose}g ${formatRatio(r.ratio)} ${r.temperature}C`, shotNotesText(r), LOADED_BY].filter(Boolean).join(" | ");
-  copy.display = { ...(copy.display ?? {}), shortDescription: notes };
+  copy.display = { ...(copy.display ?? {}), shortDescription: shotDescription(r) };
   // Fields that describe the saved file, not the shot
   delete copy.isLast;
   delete copy.last_changed;

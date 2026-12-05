@@ -122,3 +122,18 @@ describe("refractometer (TDS → EY)", () => {
     expect(parseTds("no reading")).toEqual({});
   });
 });
+
+describe("shot description fits the machine", () => {
+  it("stays within 100 characters, dropping feed and speed first", async () => {
+    const { shotDescription, parseShotNotes: parse, RECIPE_NOTE_RE: re } = await import("../recipe");
+    const r = { dose: 20, ratio: 2, temperature: 94, coffee: "Moka clube bala de caramelo", grinder: "Motto 80", grindUm: 135, feed: 65, rpm: 1000 } as Parameters<typeof shotDescription>[0];
+    const d = shotDescription(r);
+    expect(d.length).toBeLessThanOrEqual(100);
+    expect(d).toContain("via not9bar");
+    expect(re.exec(d)?.slice(1, 4)).toEqual(["20", "2", "94"]);
+    expect(parse(d)).toEqual({ coffee: "Moka clube bala de caramelo", grind: "Motto 80 135µm" });
+    const long = shotDescription({ ...r, coffee: "A".repeat(150) });
+    expect(long.length).toBeLessThanOrEqual(100);
+    expect(parse(long).grind).toBe("Motto 80 135µm");
+  });
+});

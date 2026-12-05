@@ -47,7 +47,10 @@ async function apiFetch<T>(path: string, options?: RequestInit, timeoutMs = DEFA
       if (res.status === 409) {
         throw new Error("Machine is busy. Stop the current operation and try again.");
       }
-      throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+      // The machine says why in the body ({"error": "JSON validation error: ..."})
+      let why = "";
+      try { why = String(((await res.json()) as { error?: unknown }).error ?? ""); } catch { /* no JSON body */ }
+      throw new Error(`HTTP ${res.status}: ${why || res.statusText}`);
     }
     // Awaited here, so the timeout also covers the body (a stalled download is aborted)
     return (await res.json()) as T;
