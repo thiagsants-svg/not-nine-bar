@@ -8,6 +8,9 @@
 import { useRef, useState } from "react";
 import { ChevronsRight, Play } from "lucide-react";
 
+/** Longest drag (CSS px): enough to rule out a stray tap, short enough for one thumb move */
+const TRAVEL = 160;
+
 export function SlideToStart({
   label, hint, onConfirm, disabled, className = "",
 }: {
@@ -30,7 +33,8 @@ export function SlideToStart({
 
   const max = () => {
     const t = track.current, k = knob.current;
-    return t && k ? t.clientWidth - k.offsetWidth - 8 : 0; // 4px inset each side
+    // 4px inset each side; never further than TRAVEL (a long bar needn't be crossed end to end)
+    return t && k ? Math.min(TRAVEL, t.clientWidth - k.offsetWidth - 8) : 0;
   };
 
   return (
@@ -74,7 +78,7 @@ export function SlideToStart({
           if (d && d.max > 0 && (e.clientX - d.startX) / d.z >= d.max * 0.85) onConfirm();
         }}
         onPointerCancel={() => { drag.current = null; setDragging(false); setX(0); }}
-        className={`absolute left-1 top-1/2 flex aspect-square h-[min(calc(100%-8px),76px)] cursor-grab items-center justify-center rounded-md bg-[var(--ink)] text-[var(--primary)] shadow-md ${
+        className={`absolute left-1 top-1/2 flex aspect-square h-[min(calc(100%-8px),76px)] cursor-grab items-center justify-center rounded-md bg-[var(--on-primary)] text-[var(--primary)] shadow-md ${
           dragging ? "" : "transition-transform duration-300"}`}
         style={{ transform: `translate(${x}px, -50%)` }}>
         <Play className="h-8 w-8" fill="currentColor" />
