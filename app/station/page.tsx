@@ -68,7 +68,7 @@ import { applyPlan, clearPlan, loadPlan } from "@/lib/next-plan";
 import { bluetoothSupported } from "@/lib/motto80";
 import { fmt, fmtClock, statusPill, explainError, actionWord } from "@/lib/station/format";
 import { useStationTheme } from "@/lib/station/use-theme";
-import { useStationScreen } from "@/lib/station/use-station-screen";
+import { useKeyboardRoom, useStationScreen } from "@/lib/station/use-station-screen";
 import { useWakeLock } from "@/lib/use-wake-lock";
 import { useMachineNotices } from "@/lib/station/use-machine-notices";
 import { useMachineLive } from "@/lib/station/use-machine-live";
@@ -82,6 +82,8 @@ import type { ActionType, Profile } from "@/lib/types";
 export default function StationPage() {
   useRequireConnection();
   useStationScreen();
+  /** Keyboard up: the Station fits in what it leaves */
+  const keyboard = useKeyboardRoom();
 
   const [targetWeight, setTargetWeight] = useState<number | null>(null);
   const [demo, setDemo] = useState(false);
@@ -472,7 +474,11 @@ export default function StationPage() {
   return (
     <div data-side={side ? "" : undefined}
       className="fixed inset-x-0 top-0 z-[100] flex flex-col [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[var(--ink)] motion-reduce:[&_*]:animate-none gap-2 overflow-hidden [zoom:var(--z)] bg-[var(--paper)] p-2.5 text-[var(--ink)] select-none sm:gap-2.5 sm:p-3 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:pr-[max(0.75rem,env(safe-area-inset-right))]"
-      style={{ height: "calc(100dvh / var(--z, 1))", "--z": fit, ...themeStyle } as React.CSSProperties}
+      style={{
+        height: keyboard ? `calc(${keyboard.height}px / var(--z, 1))` : "calc(100dvh / var(--z, 1))",
+        top: keyboard ? `calc(${keyboard.top}px / var(--z, 1))` : undefined,
+        "--z": fit, ...themeStyle,
+      } as React.CSSProperties}
     >
       <MachineNotice notices={notices} busy={noticeBusy} onRespond={respondToNotice} />
 
