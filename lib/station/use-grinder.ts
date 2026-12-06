@@ -3,7 +3,8 @@
 /**
  * Bluetooth link to the Motto 80 (read only): while it's on, the recipe's
  * grind fields follow the grinder. Reconnects by itself when the Station
- * opens or the tablet wakes, if it was on before.
+ * opens or the tablet wakes, whenever the recipe's grinder is the Motto 80
+ * (unless its Bluetooth was turned off with a tap).
  */
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
@@ -50,7 +51,8 @@ export function useGrinder({ grinder, setRecipe, setError, demo }: {
   useEffect(() => {
     const again = () => {
       if (document.visibilityState !== "visible" || demo) return;
-      if (localStorage.getItem(GRINDER_WANTED_KEY) !== "1" || !bluetoothSupported()) return;
+      // The Motto 80 as the recipe's grinder is enough; only a tap that turned it off stops this
+      if (localStorage.getItem(GRINDER_WANTED_KEY) === "0" || !bluetoothSupported()) return;
       if (!isMotto80(loadRecipe().grinder) || grinderLinkRef.current === "on" || grinderLinkRef.current === "connecting") return;
       connectGrinder(true);
     };
@@ -75,7 +77,8 @@ export function useGrinder({ grinder, setRecipe, setError, demo }: {
       // "lost": this tap tries the known grinder again; Chrome's list only if it isn't known any more
       connectGrinder();
     } else {
-      localStorage.removeItem(GRINDER_WANTED_KEY);
+      // Turned off on purpose: no reconnecting by itself until it's turned on again
+      localStorage.setItem(GRINDER_WANTED_KEY, "0");
       linkRef.current?.disconnect();
     }
   }
