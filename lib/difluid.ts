@@ -202,7 +202,12 @@ export class DifluidLink {
       const name = e instanceof Error ? e.name : "";
       this.onLog(`error: ${name || "?"}: ${e instanceof Error ? e.message : String(e)}`);
       if (name === "SecurityError") { this.device = null; localStorage.removeItem(ACCESS_KEY); localStorage.removeItem(ID_KEY); }
+      // The remembered R2 can't be reached (it may show up under a new address after being off):
+      // the next tap opens Chrome's list, where the R2 that's on now appears
+      const stale = name === "NetworkError" && this.device != null;
+      if (stale) { this.device = null; this.choose = true; this.onLog("next tap opens Chrome's list"); }
       this.onState("off", name === "NotFoundError" || name === "SecurityError" ? undefined
+        : stale ? "couldn't reach the R2 Chrome remembers: tap again and pick it in the list"
         : "the R2 didn't answer: turn it on (screen lit), keep it near the tablet and tap again");
     }
   }

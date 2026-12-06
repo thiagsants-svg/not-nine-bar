@@ -174,6 +174,12 @@ export class Motto80Link {
         // List closed without choosing
         this.wanted = false;
         this.onState("off");
+      } else if (this.device && name === "NetworkError" && !silent) {
+        // Tapped, and the grinder Chrome remembers isn't heard (it may come back under a new
+        // address after being off): the next tap opens Chrome's list, where the grinder that's on appears
+        this.device = null;
+        this.choose = true;
+        this.onState("lost", "couldn't reach the grinder Chrome remembers: tap the Bluetooth button again and pick it in the list");
       } else if (this.device) {
         // Known grinder not answering (asleep, out of range): say why once, keep trying
         this.onState("lost", `couldn't reconnect (${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}): is it on? Tap the Bluetooth button to try again`);
