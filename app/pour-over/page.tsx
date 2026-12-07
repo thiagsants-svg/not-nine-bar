@@ -461,11 +461,17 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   if (stage === "ready" || stage === "brewing" || stage === "lift") {
     const last = det.pours[det.pours.length - 1];
     return (
-      <div className="grid grid-cols-[1fr_6.5rem] gap-2 sm:gap-4 lg:grid-cols-[1fr_minmax(220px,320px)]">
+      <div className="grid gap-4 lg:grid-cols-[1fr_minmax(220px,320px)]">
         <div className="grid content-start gap-3">
-          <div className="flex items-baseline justify-between gap-4">
-            <p className="text-6xl font-extrabold tabular-nums tracking-tight">{fmtClock(clock)}</p>
-            <p className="text-right text-sm text-[var(--ink)]/70">{setup.coffee || "Coffee"} · {dose} g{recipe ? ` · ${recipe.name}` : " · free pour"}</p>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-6xl font-extrabold tabular-nums tracking-tight">{fmtClock(clock)}</p>
+              <p className="text-sm text-[var(--ink)]/70">{setup.coffee || "Coffee"} · {dose} g{recipe ? ` · ${recipe.name}` : " · free pour"}</p>
+            </div>
+            {/* Phone: the scene sits small beside the clock, everything else uses the full width */}
+            <div className="h-24 w-20 shrink-0 lg:hidden">
+              <PourScene pouring={det.pouring} dripping={stage === "brewing" && !det.pouring && !(hasValve && valveClosedAt != null && valveOpenedAt == null)} water={Math.max(0, water)} target={target} kettleTemp={kettleTemp} />
+            </div>
           </div>
           {busy && <Cue tone="warn" text="The machine is brewing or heating: its scale belongs to the shot. Pour-over is paused." />}
           {scaleQuiet && <Cue tone="warn" text="Scale not responding: reconnecting… The clock keeps running." />}
@@ -562,8 +568,7 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
             <button className={`${ghost} ml-auto`} onClick={cancel}>Cancel brew</button>
           </div>
         </div>
-        {/* Beside the numbers, as on a tablet, only smaller on a phone */}
-        <div className="h-36 self-start lg:h-96">
+        <div className="hidden h-96 self-start lg:block">
           <PourScene pouring={det.pouring} dripping={stage === "brewing" && !det.pouring && !(hasValve && valveClosedAt != null && valveOpenedAt == null)} water={Math.max(0, water)} target={target} kettleTemp={kettleTemp} />
         </div>
       </div>
