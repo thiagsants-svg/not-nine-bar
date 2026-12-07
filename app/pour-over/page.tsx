@@ -461,7 +461,7 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   if (stage === "ready" || stage === "brewing" || stage === "lift") {
     const last = det.pours[det.pours.length - 1];
     return (
-      <div className="grid gap-4 lg:grid-cols-[1fr_minmax(220px,320px)]">
+      <div className="grid grid-cols-[1fr_6.5rem] gap-2 sm:gap-4 lg:grid-cols-[1fr_minmax(220px,320px)]">
         <div className="grid content-start gap-3">
           <div className="flex items-baseline justify-between gap-4">
             <p className="text-6xl font-extrabold tabular-nums tracking-tight">{fmtClock(clock)}</p>
@@ -562,8 +562,8 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
             <button className={`${ghost} ml-auto`} onClick={cancel}>Cancel brew</button>
           </div>
         </div>
-        {/* After the first pour the curve says it all: on a phone the scene makes room for it */}
-        <div className={`h-[clamp(7rem,calc(100dvh-46rem),18rem)] lg:block lg:h-96 ${det.t0 != null ? "hidden" : ""}`}>
+        {/* Beside the numbers, as on a tablet, only smaller on a phone */}
+        <div className="h-36 self-start lg:h-96">
           <PourScene pouring={det.pouring} dripping={stage === "brewing" && !det.pouring && !(hasValve && valveClosedAt != null && valveOpenedAt == null)} water={Math.max(0, water)} target={target} kettleTemp={kettleTemp} />
         </div>
       </div>
