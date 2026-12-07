@@ -3,7 +3,7 @@
 /**
  * The app's top bar, the same on the Station and every page: menu, mark, the
  * page's title (the loaded profile on the Station), the machine's state, light
- * / dark, and page-specific buttons (the Station adds backup and full screen).
+ * / dark, and page-specific buttons (the Station adds backup); full screen on every page.
  */
 
 import { useEffect, useState, type ReactNode } from "react";
@@ -54,13 +54,14 @@ export function AppHeader({ title, subtitle, pill, pillHref, theme, onToggleThem
         <span className={headerWord}>{theme === "dark" ? "Light" : "Dark"}</span>
       </button>
       {extra}
+      <FullscreenButton />
     </header>
   );
 }
 
-/** The Station's bar: the app's, plus backup and full screen */
+/** The Station's bar: the app's, plus backup */
 export function StationHeader(props: Omit<Parameters<typeof AppHeader>[0], "extra" | "pillHref">) {
-  return <AppHeader {...props} extra={<><BackupButton /><FullscreenButton /></>} />;
+  return <AppHeader {...props} extra={<BackupButton />} />;
 }
 
 function FullscreenButton() {
