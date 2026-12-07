@@ -562,7 +562,7 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
             <button className={`${ghost} ml-auto`} onClick={cancel}>Cancel brew</button>
           </div>
         </div>
-        <div className="h-72 lg:h-96">
+        <div className="h-[clamp(7rem,calc(100dvh-46rem),18rem)] lg:h-96">
           <PourScene pouring={det.pouring} dripping={stage === "brewing" && !det.pouring && !(hasValve && valveClosedAt != null && valveOpenedAt == null)} water={Math.max(0, water)} target={target} kettleTemp={kettleTemp} />
         </div>
       </div>
