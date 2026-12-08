@@ -441,7 +441,12 @@ export default function StationPage() {
     : demo ? { name: "idle", extracting: false } as LiveStatus
     : null;
   const shownStatus = demoStatus ?? status;
-  const main = mainButton({
+  // Recipe changed after the Slide, while heating: the main button stops the heating (the same
+  // Stop as the red button), then the Slide comes back with the new recipe. Nothing is sent by itself.
+  const swapRecipe = changedAfterSlide && heating && !waiting && !needsWater && !demoStatus;
+  const main: ReturnType<typeof mainButton> = swapRecipe
+    ? { action: "stop", label: "Change recipe", hint: `Stops heating (now ${loadedParams!.dose} g · 1:${loadedParams!.ratio} · ${loadedParams!.temp} °C), then slide again`, icon: "flame", tone: "start" }
+    : mainButton({
     status: shownStatus, connected: connected || !!demoStatus, hasProfile: !!baseProfile || !!demoStatus, elapsedText: fmtClock(elapsed),
     recipeHint: `${recipe.dose}g · ${formatRatio(recipe.ratio)} · ${beverageWeight(recipe)}g · ${recipe.temperature}°C · ${retractionFor(recipe)} ml${overCapacity(recipe) ? ` · ⚠ max ~${maxYieldFor(recipe.dose)} g` : ""}`,
   });
