@@ -15,7 +15,7 @@ import { fillCurves, getHistoryLight, getHistoryPicked, getShotRating, rateShot 
 import { getShotNote, saveShotNote, saveShotPlan } from "@/lib/shot-notes";
 import { composeShotNote } from "@/lib/shot-record";
 import { takeDose } from "@/lib/coffees";
-import { findNewShot, linkShot, pickRecentShots, recentShotsForCoffee, recordBrewGrind, rememberLatestShot, type CoffeeLastShot } from "@/lib/coffee-history";
+import { findNewShot, linkShot, pickRecentShots, recentShotsForCoffee, recordBrewCoffee, recordBrewGrind, rememberLatestShot, type CoffeeLastShot } from "@/lib/coffee-history";
 import { loadPlan, savePlan, type NextPlan } from "@/lib/next-plan";
 import { countProfileShot } from "@/lib/profile-tip";
 import { extractionYield, grindText, isMotto80, loadRecipe, pickBaseProfile, type Recipe } from "@/lib/recipe";
@@ -235,6 +235,8 @@ export function useShotRecord({ demo, profiles, recipe, brewing, purgeAsked, pur
       getHistoryLight(1).then((h) => { keyBeforeShotRef.current = h[0]?.db_key ?? null; }).catch(() => { /* time alone still works */ });
       // A frozen single dose of this coffee went into the shot
       takeDose(recipe.coffee);
+      // Picked while heating: the shot is this coffee's, not the one sent with the profile
+      recordBrewCoffee(recipe.coffee);
       // One more shot with this profile (its tip shows for the first few)
       countProfileShot(pickBaseProfile(profiles, recipe.baseProfileId)?.id);
       const g = linkRef.current?.connected ? linkRef.current.latest : null;
@@ -263,7 +265,7 @@ export function useShotRecord({ demo, profiles, recipe, brewing, purgeAsked, pur
     }).catch(() => { /* no facts */ });
   // showRecent only uses state setters
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [brewing, demo, profiles, recipe.grinder]);
+  }, [brewing, demo, profiles, recipe.grinder, recipe.coffee]);
 
   /** Opens the popup for the shot that just ended, and fixes which shot it is about */
   function openRating() {

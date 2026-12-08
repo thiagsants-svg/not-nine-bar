@@ -23,6 +23,8 @@ interface LogEntry {
   grind: string;
   /** Grind read from the grinder when the shot started (wins over the one sent with the profile) */
   atBrew?: boolean;
+  /** Coffee picked on the Station when the shot started (it was changed after the profile went to the machine) */
+  coffeeAtBrew?: boolean;
   /** The machine's number for the shot made with this load, once it's known */
   dbKey?: number;
 }
@@ -50,6 +52,23 @@ export function recordBrewGrind(grind: string): void {
 }
 
 /**
+ * The coffee on the Station when the shot started: if it was changed after the
+ * profile went to the machine (picked while heating), this one is the shot's
+ * coffee on this device. The machine's own record isn't touched.
+ */
+export function recordBrewCoffee(coffee: string | undefined): void {
+  const c = coffee?.trim();
+  if (!c) return;
+  try {
+    const list = JSON.parse(localStorage.getItem(LOG_KEY) ?? "[]") as LogEntry[];
+    const cur = list[0];
+    if (!cur || Date.now() - cur.at > 30 * 60_000 || sameCoffee(cur.coffee, c)) return;
+    list[0] = { ...cur, coffee: c, coffeeAtBrew: true };
+    localStorage.setItem(LOG_KEY, JSON.stringify(list));
+  } catch { /* storage blocked */ }
+}
+
+/**
  * The shot that just ended: the newest one saved after the shot started
  * (a minute of slack for clocks) that wasn't the newest before it.
  */
@@ -70,7 +89,7 @@ export function linkShot(shot: ShotEntry): void {
     if (!cur || cur.dbKey != null || list.some((e) => e.dbKey === shot.db_key)) return;
     if (shot.time * 1000 < cur.at - 60_000) return; // the shot is older than the load
     const named = parseShotNotes(shot.profile?.display?.shortDescription).coffee;
-    if (named && !sameCoffee(named, cur.coffee)) return;
+    if (named && !cur.coffeeAtBrew && !sameCoffee(named, cur.coffee)) return;
     list[0] = { ...cur, dbKey: shot.db_key };
     localStorage.setItem(LOG_KEY, JSON.stringify(list));
   } catch { /* storage blocked */ }
@@ -90,6 +109,8 @@ function notesFor(shot: ShotEntry, log: LogEntry[]): { coffee?: string; grind?: 
   const t = shot.time * 1000;
   const hit = log.find((e) => e.dbKey === shot.db_key)
     ?? log.find((e) => e.dbKey == null && e.at <= t + 60_000 && t - e.at < 30 * 60_000);
+  // Coffee changed on the Station after the profile was sent: the Station's pick wins here
+  if (hit?.coffeeAtBrew && hit.dbKey === shot.db_key) return { ...fromProfile, coffee: hit.coffee, grind: hit.grind };
   if (fromProfile.coffee) {
     // The grinder reading at brew time is the true record
     const same = hit?.atBrew && hit.coffee.toLowerCase() === fromProfile.coffee.toLowerCase();

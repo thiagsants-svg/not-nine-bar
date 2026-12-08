@@ -145,6 +145,10 @@ export default function StationPage() {
   const [busy, setBusy] = useState<ActionType | "load" | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [recipe, setRecipe] = useState<Recipe>(DEFAULT_RECIPE);
+  /** Dose, ratio and temperature sent with the last Slide (the machine heats with these) */
+  const [loadedParams, setLoadedParams] = useState<{ dose: number; ratio: number; temp: number } | null>(null);
+  /** A coffee picked while heating: its last shots take the chart's place until the machine is ready */
+  const [peekShots, setPeekShots] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Light Swiss or dark bumblebee, remembered on this device */
   const { theme, style: themeStyle, toggle: toggleTheme } = useStationTheme();
@@ -315,6 +319,8 @@ export default function StationPage() {
       const shotProfile = buildShotProfile(baseProfile, { ...recipe, ...grinderFields(recipe) });
       await loadProfileInline(shotProfile);
       loadedRecipeRef.current = { name: shotProfile.name, temp: shotProfile.temperature };
+      setLoadedParams({ dose: recipe.dose, ratio: recipe.ratio, temp: recipe.temperature });
+      setPeekShots(false);
       try { localStorage.setItem("metbarista_loaded_recipe", JSON.stringify(loadedRecipeRef.current)); } catch { /* storage blocked */ }
       rememberBeans(recipe.coffee);
       // The plan for this coffee is being brewed now; the next one is decided after tasting
@@ -342,6 +348,7 @@ export default function StationPage() {
       // Without curves, except the coffee's last shots that the idle list shows
       const history = await getHistoryPicked(60, (light) => pickRecentShots(name, light));
       showRecent(recentShotsForCoffee(name, history, profiles));
+      if (tempViewRef.current) setPeekShots(true);
       const found = findLastShotForCoffee(name, history, profiles);
       const plan = loadPlan(name);
       setNextPlan(plan);
@@ -365,6 +372,13 @@ export default function StationPage() {
   /** Temperature view (chart + gauge) from heating until Brew starts the shot. */
   const tempView = demoHeat || heating || (preShot && !isExtracting(status) && !isIdle(status));
   const idle = isIdle(status);
+  const tempViewRef = useRef(false);
+  tempViewRef.current = tempView;
+  // The peek ends once the machine is ready (a new Slide clears it)
+  const peeking = peekShots && tempView && !waiting && !needsWater;
+  /** Recipe changed after the Slide: the machine still heats and brews with what was sent */
+  const changedAfterSlide = tempView && loadedParams != null
+    && (loadedParams.dose !== recipe.dose || loadedParams.ratio !== recipe.ratio || loadedParams.temp !== recipe.temperature);
   // Shot over (machine idle a while after the Station started it): the machine gets its own retraction back,
   // so shots started on the dial behave as the owner set them. Nothing is left changed for good.
   useEffect(() => {
@@ -605,7 +619,7 @@ export default function StationPage() {
             currentStage={demo ? "Pressure Decline" : brewing ? status?.name ?? null : null}
             live={{ pressure: sensors.pressure, flow: sensors.flow, grav, weight: sensors.weight, temp: sensors.temp }}
             placeholder={
-              tempView ? (
+              tempView && !peeking ? (
                 <HeatingProgress
                   title={needsWater ? "Add water" : waiting ? (isPurgeWait(status) ? "Ready to purge" : "Ready to brew") : "Heating"}
                   titleColor={needsWater ? "var(--water)" : waiting ? "var(--accent)" : "var(--heat)"}
@@ -614,6 +628,7 @@ export default function StationPage() {
                       : autoBrew === "water" ? "Auto brew is on: brewing now"
                         : autoBrew === "bardown" ? "Auto brew: brews when the Bar down is ready"
                         : "Tap Brew when you're ready")
+                    : changedAfterSlide ? `The machine keeps ${loadedParams!.dose} g · 1:${loadedParams!.ratio} · ${loadedParams!.temp} °C from the Slide: stop and slide again to change`
                     : "Prep the puck and cup"}
                   samples={heatSamples}
                   side={short ? sideSlot : null}
