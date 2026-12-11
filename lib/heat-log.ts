@@ -250,7 +250,8 @@ export interface HeatRun {
 }
 
 const KEY = "metbarista_heat_log";
-const KEEP = 60;
+/** Heatings kept per machine software, so a new firmware never pushes out the old one's (before/after) */
+const KEEP = 150;
 /** A forecast every this many seconds */
 const EVERY = 30;
 
@@ -262,10 +263,37 @@ export function loadHeatRuns(): HeatRun[] {
 function saveRun(run: HeatRun): void {
   // Worth keeping once it has heated for a minute (a curve to learn from)
   if ((run.lastT ?? 0) < 60) return;
-  try {
-    const rest = loadHeatRuns().filter((r) => r.start !== run.start);
-    localStorage.setItem(KEY, JSON.stringify([...rest, run].sort((a, b) => a.start - b.start).slice(-KEEP)));
-  } catch { /* storage full */ }
+  let runs = trimRuns([...loadHeatRuns().filter((r) => r.start !== run.start), run], KEEP);
+  // Storage full: give up the oldest heating of the biggest firmware, never the new one
+  for (let tries = 0; tries < 40; tries++) {
+    try { localStorage.setItem(KEY, JSON.stringify(runs)); return; } catch {
+      const fewer = dropOldest(runs, run.start);
+      if (fewer.length === runs.length) return;
+      runs = fewer;
+    }
+  }
+}
+
+/** Sorted by start, keeping the latest `keep` heatings of each firmware */
+export function trimRuns(runs: HeatRun[], keep: number): HeatRun[] {
+  const sorted = [...runs].sort((a, b) => a.start - b.start);
+  const left = new Map<string, number>();
+  const out: HeatRun[] = [];
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const fw = sorted[i].firmware ?? "";
+    const n = left.get(fw) ?? 0;
+    if (n < keep) { out.push(sorted[i]); left.set(fw, n + 1); }
+  }
+  return out.reverse();
+}
+
+/** Drops the oldest heating of the firmware with the most heatings (not the one being saved) */
+export function dropOldest(runs: HeatRun[], keepStart: number): HeatRun[] {
+  const count = new Map<string, number>();
+  for (const r of runs) count.set(r.firmware ?? "", (count.get(r.firmware ?? "") ?? 0) + 1);
+  const big = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const i = runs.findIndex((r) => (r.firmware ?? "") === big && r.start !== keepStart);
+  return i < 0 ? runs : runs.filter((_, j) => j !== i);
 }
 
 /**

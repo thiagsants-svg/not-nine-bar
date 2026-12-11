@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  barDownState, heatErrors, heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, waterForecast, waterLeft,
+  barDownState, dropOldest, heatErrors, heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, trimRuns, waterForecast, waterLeft,
   type HeatRun, type HeatSample,
 } from "../heat-log";
 
@@ -135,5 +135,19 @@ describe("forecast learnt from past heatings", () => {
     }
     expect(run?.target).toBe(94);
     expect(run?.curve?.[0][0]).toBe(0);
+  });
+});
+
+describe("keeping heatings per firmware", () => {
+  const run = (start: number, firmware?: string) => ({ start, firmware } as unknown as HeatRun);
+  it("a new firmware never pushes out the old one's heatings", () => {
+    const runs = [...Array.from({ length: 5 }, (_, i) => run(i, "old")), ...Array.from({ length: 4 }, (_, i) => run(10 + i, "new"))];
+    const kept = trimRuns(runs, 3);
+    expect(kept.map((r) => r.start)).toEqual([2, 3, 4, 11, 12, 13]);
+  });
+  it("when storage is full, drops the oldest of the biggest firmware, not the new heating", () => {
+    const runs = [run(1, "old"), run(2, "old"), run(3, "new")];
+    expect(dropOldest(runs, 3).map((r) => r.start)).toEqual([2, 3]);
+    expect(dropOldest([run(3, "new")], 3)).toHaveLength(1);
   });
 });
