@@ -17,6 +17,7 @@ import {
 } from "@/lib/recipe";
 import type { LinkState } from "@/lib/motto80";
 import { activeBeans } from "@/lib/coffees";
+import { CoffeeSheet } from "@/components/coffee-sheet";
 import type { Profile } from "@/lib/types";
 
 /** Wheel values: dose 5–30 g in 0.5 steps, temperature 70–100 °C in 1 °C steps */
@@ -124,24 +125,8 @@ export function RecipePanel({
           <ChevronDown className={`h-5 w-5 transition-transform ${beansOpen ? "rotate-180" : ""}`} />
         </button>
         {beansOpen && (
-          <>
-            {/* Tap outside closes */}
-            <div className="fixed inset-0 z-40" onClick={() => setBeansOpen(false)} />
-            <ul className="absolute bottom-full left-0 right-0 z-50 mb-1 max-h-[50dvh] overflow-y-auto rounded-md border border-[var(--ink)]/30 bg-[var(--paper)] py-1 shadow-lg">
-              {beans.length === 0 ? (
-                <li className="px-3 py-3 text-sm text-[var(--ink)]/70">No coffees yet: add them on the Coffees page, or type one and brew</li>
-              ) : beans.map((b) => (
-                <li key={b}>
-                  <button type="button"
-                    onClick={() => { setBeansOpen(false); onChange({ coffee: b }); onPickCoffee(b); }}
-                    className={`block w-full truncate px-3 py-2.5 text-left text-base active:bg-[var(--ink)]/10 ${
-                      b.toLowerCase() === (recipe.coffee ?? "").trim().toLowerCase() ? "font-bold text-[var(--accent)]" : "text-[var(--ink)]"}`}>
-                    {b}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
+          <CoffeeSheet beans={beans} current={recipe.coffee} onClose={() => setBeansOpen(false)}
+            onPick={(b) => { onChange({ coffee: b }); onPickCoffee(b); }} />
         )}
         </div>
         <label className="flex h-14 landscape:h-12 side:h-11 min-w-0 flex-col justify-center rounded-md border border-[var(--ink)]/20 px-2.5">

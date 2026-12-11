@@ -16,7 +16,8 @@ import { FILTER_TARGET } from "@/lib/brew-control";
 import { addServer, deleteServer, loadServers, type PourServer } from "@/lib/pour-servers";
 import { getTdsPref } from "@/lib/tds-pref";
 import { useCallback, useEffect, useState } from "react";
-import { Bluetooth, Loader2, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
+import { CoffeeSheet } from "@/components/coffee-sheet";
+import { Bluetooth, ChevronDown, Loader2, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useRequireConnection } from "@/lib/connection-store";
 import { usePourScale } from "@/lib/use-pour-scale";
 import { connectScale } from "@/lib/ble-scale";
@@ -103,6 +104,7 @@ export default function PourOverPage() {
 function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: PourBrew[]) => void }) {
   const [setup, setSetup] = useState<Setup>(DEFAULT_SETUP);
   const [beans, setBeans] = useState<string[]>([]);
+  const [beansOpen, setBeansOpen] = useState(false);
   const [waters, setWaters] = useState<WaterRecipe[]>([]);
   /** Brewers, filters and grinders used before (then the common ones), for the fields' lists */
   const [picks, setPicks] = useState<{ brewer: string[]; filter: string[]; grinder: string[] }>({ brewer: [], filter: [], grinder: [] });
@@ -309,10 +311,18 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
   if (stage === "setup") {
     return (
       <div className="grid gap-4 sm:max-w-xl">
-        <label className="grid gap-1 text-sm">Coffee
-          <input className={input} list="po-beans" value={setup.coffee} onChange={(e) => editSetup({ coffee: e.target.value })} placeholder="Which coffee?" />
-          <datalist id="po-beans">{beans.map((b) => <option key={b} value={b} />)}</datalist>
-        </label>
+        <div className="grid gap-1 text-sm">
+          <label htmlFor="po-coffee">Coffee</label>
+          <div className="flex gap-1.5">
+            <input id="po-coffee" className={`${input} min-w-0 flex-1`} value={setup.coffee} onChange={(e) => editSetup({ coffee: e.target.value })} placeholder="Which coffee?" />
+            {/* Every recent coffee, whatever is typed (the browser's own list hides the ones that don't match) */}
+            <button type="button" aria-label="Recent coffees" onClick={() => setBeansOpen(true)}
+              className="flex w-12 shrink-0 items-center justify-center rounded-md border border-[var(--ink)]/25 active:scale-95">
+              <ChevronDown className="h-5 w-5" />
+            </button>
+          </div>
+          {beansOpen && <CoffeeSheet beans={beans} current={setup.coffee} onClose={() => setBeansOpen(false)} onPick={(b) => editSetup({ coffee: b })} />}
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <label className="grid gap-1 text-sm">Grinder<input className={input} list="po-grinders" value={setup.grinder} onChange={(e) => editSetup({ grinder: e.target.value })} placeholder="e.g. Comandante" /></label>
           <datalist id="po-grinders">{picks.grinder.map((v) => <option key={v} value={v} />)}</datalist>
