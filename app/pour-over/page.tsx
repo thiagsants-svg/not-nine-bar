@@ -16,7 +16,7 @@ import { FILTER_TARGET } from "@/lib/brew-control";
 import { addServer, deleteServer, loadServers, type PourServer } from "@/lib/pour-servers";
 import { getTdsPref } from "@/lib/tds-pref";
 import { useCallback, useEffect, useState } from "react";
-import { CoffeeSheet, PickField } from "@/components/coffee-sheet";
+import { CoffeeSheet, PickField, SelectField } from "@/components/coffee-sheet";
 import { Bluetooth, ChevronDown, Loader2, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useRequireConnection } from "@/lib/connection-store";
 import { usePourScale } from "@/lib/use-pour-scale";
@@ -333,12 +333,11 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
         </div>
         <div className="grid grid-cols-2 gap-3">
           {waters.length ? (
-            <label className="grid gap-1 text-sm">Water
-              <select className={input} value={setup.waterId || currentWaterId() || ""} onChange={(e) => editSetup({ waterId: e.target.value })}>
-                <option value="">Not set</option>
-                {waters.map((w) => <option key={w.id} value={w.id}>{waterText(w)}</option>)}
-              </select>
-            </label>
+            <div className="grid min-w-0 gap-1 text-sm"><span>Water</span>
+              <SelectField label="Water" buttonClass={input} value={setup.waterId || currentWaterId() || ""}
+                options={[{ value: "", label: "Not set" }, ...waters.map((w) => ({ value: w.id, label: waterText(w) }))]}
+                onChange={(v) => editSetup({ waterId: v })} />
+            </div>
           ) : (
             <label className="grid gap-1 text-sm">Water
               <input className={input} value={setup.water} onChange={(e) => editSetup({ water: e.target.value })} placeholder="e.g. GH 60 / KH 40" />
@@ -353,15 +352,16 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
         <div className="grid gap-1 text-sm">
           <span>Server, the jug the coffee drips into <span className="text-[var(--ink)]/60">· weigh it once to get the drink&apos;s weight (the brewer is never weighed)</span></span>
           <div className="flex gap-2">
-            <select className={input} value={server ? server.id : ""} aria-label="Server"
-              onChange={(e) => {
-                if (e.target.value === "__new") { setNewZero(null); setNewName(""); setStage("newServer"); return; }
-                editSetup({ serverId: e.target.value });
-              }}>
-              <option value="">Not saved: the drink isn&apos;t weighed</option>
-              {servers.map((sv) => <option key={sv.id} value={sv.id}>{sv.name} · {sv.grams.toFixed(0)} g</option>)}
-              <option value="__new">+ Weigh a new server…</option>
-            </select>
+            <SelectField label="Server" buttonClass={input} value={server ? server.id : ""}
+              options={[
+                { value: "", label: "Not saved: the drink isn't weighed" },
+                ...servers.map((sv) => ({ value: sv.id, label: `${sv.name} · ${sv.grams.toFixed(0)} g` })),
+                { value: "__new", label: "+ Weigh a new server…" },
+              ]}
+              onChange={(v) => {
+                if (v === "__new") { setNewZero(null); setNewName(""); setStage("newServer"); return; }
+                editSetup({ serverId: v });
+              }} />
             {server && (
               <button type="button" className={ghost} aria-label={`Forget ${server.name}`}
                 onClick={() => { if (window.confirm(`Forget the server "${server.name}"?`)) { setServers(deleteServer(server.id)); editSetup({ serverId: "" }); } }}>

@@ -20,9 +20,11 @@ export function CoffeeSheet({ beans, current, onPick, onClose }: {
 }
 
 /** Any list of recent names (grinders, brewers, filters…), same sheet */
-export function PickSheet({ title, items: beans, current, onPick, onClose, empty }: {
+export function PickSheet({ title, items: beans, labels, current, onPick, onClose, empty }: {
   title: string;
   items: string[];
+  /** What each item shows, when it isn't the value itself */
+  labels?: Record<string, string>;
   current?: string;
   onPick: (name: string) => void;
   onClose: () => void;
@@ -50,7 +52,7 @@ export function PickSheet({ title, items: beans, current, onPick, onClose, empty
               <button type="button" onClick={() => { onPick(b); onClose(); }}
                 className={`block min-h-12 w-full truncate px-4 py-3 text-left text-base active:bg-[var(--ink)]/10 ${
                   b.toLowerCase() === cur ? "font-bold text-[var(--accent)]" : "text-[var(--ink)]"}`}>
-                {b}
+                {labels?.[b] ?? b}
               </button>
             </li>
           ))}
@@ -84,5 +86,28 @@ export function PickField({ label, value, onChange, items, placeholder, inputCla
       {open && <PickSheet title={label} items={items} current={value} onPick={onChange} onClose={() => setOpen(false)}
         empty="Nothing yet: type one, it's kept for next time" />}
     </div>
+  );
+}
+
+/** A pick from fixed options (like a select), opened as the same sheet */
+export function SelectField({ label, value, options, onChange, buttonClass }: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (v: string) => void;
+  buttonClass: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const labels = Object.fromEntries(options.map((o) => [o.value, o.label]));
+  return (
+    <>
+      <button type="button" aria-label={label} onClick={() => setOpen(true)}
+        className={`${buttonClass} flex min-w-0 flex-1 items-center justify-between gap-2 text-left`}>
+        <span className="truncate">{labels[value] ?? options[0]?.label}</span>
+        <ChevronDown className="h-5 w-5 shrink-0" />
+      </button>
+      {open && <PickSheet title={label} items={options.map((o) => o.value)} labels={labels} current={value}
+        onPick={onChange} onClose={() => setOpen(false)} empty="Nothing to pick" />}
+    </>
   );
 }
