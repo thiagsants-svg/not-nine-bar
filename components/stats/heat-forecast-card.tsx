@@ -3,11 +3,12 @@
 /**
  * Heating forecast vs reality: how far off the Station's "about N min" was,
  * for the water and for the Bar down, from the heatings logged on this device
- * (lib/heat-log.ts). Read only.
+ * (lib/heat-log.ts), and a button to send them all as one file for analysis.
  */
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { heatErrors, loadHeatRuns, waterKind, type HeatRun } from "@/lib/heat-log";
+import { shareOrDownload } from "@/lib/share-file";
 
 const noop = () => () => {};
 let cache: { raw: string | null; runs: HeatRun[] } = { raw: null, runs: [] };
@@ -24,6 +25,20 @@ const signed = (s: number) => (Math.abs(s) < 15 ? "on time" : s > 0 ? `${clock(s
 export function HeatForecastCard() {
   const runs = useSyncExternalStore(noop, snapshot, () => none);
   const recent = runs.slice(-8).reverse();
+  const [sent, setSent] = useState<string | null>(null);
+  // How many heatings per machine software (oldest first): the before/after of a firmware update
+  const byFirmware = [...runs.reduce((m, r) => m.set(r.firmware ?? "unknown", (m.get(r.firmware ?? "unknown") ?? 0) + 1), new Map<string, number>())];
+
+  async function exportRuns() {
+    const now = new Date();
+    const stamp = now.toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
+    const body = { app: "not-nine-bar-heatings", savedAt: now.toISOString(), count: runs.length, byFirmware: Object.fromEntries(byFirmware), runs };
+    const file = new File([JSON.stringify(body)], `heatings-${stamp}.json`, { type: "application/json" });
+    try {
+      const how = await shareOrDownload(file, "Heatings");
+      if (how !== "cancelled") setSent(`${how === "shared" ? "Shared" : "Downloaded"} ${file.name} (${runs.length} heatings)`);
+    } catch (e) { setSent(e instanceof Error ? e.message : String(e)); }
+  }
   // Hot water from the kettle and cold tap water heat very differently: scored apart (worked out from the dip, nothing to tap)
   const kinds = (["cold", "hot", "unknown"] as const).filter((k) => runs.some((r) => waterKind(r) === k));
   const kindLabel = { cold: "Cold water poured in", hot: "Hot water poured in", unknown: "Water step not seen" };
@@ -44,6 +59,17 @@ export function HeatForecastCard() {
         <p className="mt-2 text-base text-[var(--ink)]/75">No heatings logged yet: heat the machine from the Station and they show up here.</p>
       ) : (
         <>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="text-base">
+              <span className="font-semibold">{runs.length} heatings</span> since {new Date(runs[0].start).toLocaleDateString([], { day: "2-digit", month: "2-digit" })}
+              {byFirmware.map(([fw, n]) => <span key={fw} className="text-[var(--ink)]/70"> · {n} on {fw}</span>)}
+            </p>
+            <button type="button" onClick={exportRuns}
+              className="min-h-11 rounded-full border border-[var(--ink)]/25 px-4 text-sm font-semibold hover:bg-[var(--ink)]/5">
+              Export heatings
+            </button>
+          </div>
+          {sent && <p className="mt-1 text-sm text-[var(--ink)]/70">{sent}</p>}
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             {kinds.flatMap((kind) => tables.map((tb) => ({ ...tb, kind }))).map((tb) => (
               <div key={`${tb.kind}-${tb.key}`}>
