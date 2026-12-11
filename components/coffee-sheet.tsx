@@ -30,8 +30,12 @@ export function PickSheet({ title, items: beans, current, onPick, onClose, empty
 }) {
   if (typeof document === "undefined") return null;
   const cur = (current ?? "").trim().toLowerCase();
+  // On <body> the page's theme colours (set on its own wrapper) don't reach: copy them over
+  const host = document.querySelector<HTMLElement>('[style*="--paper"]');
+  const css = host ? getComputedStyle(host) : null;
+  const theme = Object.fromEntries(["--paper", "--ink", "--accent"].map((k) => [k, css?.getPropertyValue(k).trim() || undefined]).filter(([, v]) => v));
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
+    <div style={theme} className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
       <div className="flex max-h-[75dvh] w-full max-w-md flex-col rounded-t-xl border border-[var(--ink)]/30 bg-[var(--paper)] shadow-xl sm:rounded-xl"
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[var(--ink)]/15 px-4 py-3">
