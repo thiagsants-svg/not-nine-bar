@@ -16,7 +16,7 @@ import { FILTER_TARGET } from "@/lib/brew-control";
 import { addServer, deleteServer, loadServers, type PourServer } from "@/lib/pour-servers";
 import { getTdsPref } from "@/lib/tds-pref";
 import { useCallback, useEffect, useState } from "react";
-import { CoffeeSheet } from "@/components/coffee-sheet";
+import { CoffeeSheet, PickField } from "@/components/coffee-sheet";
 import { Bluetooth, ChevronDown, Loader2, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useRequireConnection } from "@/lib/connection-store";
 import { usePourScale } from "@/lib/use-pour-scale";
@@ -324,15 +324,12 @@ function BrewTab({ recipes, onSaved }: { recipes: PourRecipe[]; onSaved: (list: 
           {beansOpen && <CoffeeSheet beans={beans} current={setup.coffee} onClose={() => setBeansOpen(false)} onPick={(b) => editSetup({ coffee: b })} />}
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <label className="grid gap-1 text-sm">Grinder<input className={input} list="po-grinders" value={setup.grinder} onChange={(e) => editSetup({ grinder: e.target.value })} placeholder="e.g. Comandante" /></label>
-          <datalist id="po-grinders">{picks.grinder.map((v) => <option key={v} value={v} />)}</datalist>
+          <PickField label="Grinder" inputClass={input} items={picks.grinder} value={setup.grinder} onChange={(v) => editSetup({ grinder: v })} placeholder="e.g. Comandante" />
           <label className="grid gap-1 text-sm">Grind setting<input className={input} value={setup.grind} onChange={(e) => editSetup({ grind: e.target.value })} placeholder="e.g. 24 clicks" /></label>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <label className="grid gap-1 text-sm">Brewer<input className={input} list="po-brewers" value={setup.brewer} onChange={(e) => editSetup({ brewer: e.target.value })} placeholder="e.g. Hario V60 02" /></label>
-          <label className="grid gap-1 text-sm">Filter<input className={input} list="po-filters" value={setup.filter} onChange={(e) => editSetup({ filter: e.target.value })} placeholder="e.g. Cafec Abaca" /></label>
-          <datalist id="po-brewers">{picks.brewer.map((v) => <option key={v} value={v} />)}</datalist>
-          <datalist id="po-filters">{picks.filter.map((v) => <option key={v} value={v} />)}</datalist>
+          <PickField label="Brewer" inputClass={input} items={picks.brewer} value={setup.brewer} onChange={(v) => editSetup({ brewer: v })} placeholder="e.g. Hario V60 02" />
+          <PickField label="Filter" inputClass={input} items={picks.filter} value={setup.filter} onChange={(v) => editSetup({ filter: v })} placeholder="e.g. Cafec Abaca" />
         </div>
         <div className="grid grid-cols-2 gap-3">
           {waters.length ? (

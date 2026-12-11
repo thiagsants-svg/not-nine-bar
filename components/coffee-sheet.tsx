@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { createPortal } from "react-dom";
+import { ChevronDown } from "lucide-react";
 
 /**
  * The recent coffees, over the whole screen. Rendered on <body>, so a scaled
@@ -13,6 +15,19 @@ export function CoffeeSheet({ beans, current, onPick, onClose }: {
   onPick: (name: string) => void;
   onClose: () => void;
 }) {
+  return <PickSheet title="Recent coffees" items={beans} current={current} onPick={onPick} onClose={onClose}
+    empty="No coffees yet: add them on the Coffees page, or type one and brew" />;
+}
+
+/** Any list of recent names (grinders, brewers, filters…), same sheet */
+export function PickSheet({ title, items: beans, current, onPick, onClose, empty }: {
+  title: string;
+  items: string[];
+  current?: string;
+  onPick: (name: string) => void;
+  onClose: () => void;
+  empty: string;
+}) {
   if (typeof document === "undefined") return null;
   const cur = (current ?? "").trim().toLowerCase();
   return createPortal(
@@ -20,12 +35,12 @@ export function CoffeeSheet({ beans, current, onPick, onClose }: {
       <div className="flex max-h-[75dvh] w-full max-w-md flex-col rounded-t-xl border border-[var(--ink)]/30 bg-[var(--paper)] shadow-xl sm:rounded-xl"
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[var(--ink)]/15 px-4 py-3">
-          <p className="text-base font-bold text-[var(--ink)]">Recent coffees</p>
+          <p className="text-base font-bold text-[var(--ink)]">{title}</p>
           <button type="button" onClick={onClose} className="min-h-11 px-3 text-sm font-semibold text-[var(--ink)]/70">Close</button>
         </div>
         <ul className="overflow-y-auto py-1">
           {beans.length === 0 ? (
-            <li className="px-4 py-4 text-sm text-[var(--ink)]/70">No coffees yet: add them on the Coffees page, or type one and brew</li>
+            <li className="px-4 py-4 text-sm text-[var(--ink)]/70">{empty}</li>
           ) : beans.map((b) => (
             <li key={b}>
               <button type="button" onClick={() => { onPick(b); onClose(); }}
@@ -39,5 +54,31 @@ export function CoffeeSheet({ beans, current, onPick, onClose }: {
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** A text field with an arrow that opens every recent value (the browser's own list hides the ones that don't match) */
+export function PickField({ label, value, onChange, items, placeholder, inputClass }: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  items: string[];
+  placeholder?: string;
+  inputClass: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="grid min-w-0 gap-1 text-sm">
+      <span>{label}</span>
+      <div className="flex min-w-0 gap-1.5">
+        <input aria-label={label} className={`${inputClass} min-w-0 flex-1`} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+        <button type="button" aria-label={`Recent: ${label}`} onClick={() => setOpen(true)}
+          className="flex w-11 shrink-0 items-center justify-center rounded-md border border-[var(--ink)]/25 active:scale-95">
+          <ChevronDown className="h-5 w-5" />
+        </button>
+      </div>
+      {open && <PickSheet title={label} items={items} current={value} onPick={onChange} onClose={() => setOpen(false)}
+        empty="Nothing yet: type one, it's kept for next time" />}
+    </div>
   );
 }
