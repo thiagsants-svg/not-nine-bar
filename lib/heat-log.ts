@@ -221,8 +221,8 @@ export interface HeatContext {
   preheat?: PreheatBefore;
 }
 
-/** A Preheat before the heating: how long before it started, and how long it ran (s) */
-export interface PreheatBefore { startedSecBefore: number; ranSec: number }
+/** The Preheat when the heating started: still on or not, how long it had run, how long before it began (s) */
+export interface PreheatBefore { activeAtStart: boolean; ranSec: number; startedSecBefore: number }
 
 /** The kettle when the heating started: how hot the water poured in was */
 export interface KettleAtStart { temp: number | null; target: number | null; state: string | null; t: number }
@@ -247,7 +247,7 @@ export interface HeatRun {
   lastT?: number;
   /** The kettle near the start, if it was connected and answered */
   kettle?: KettleAtStart;
-  /** The machine's Preheat before it, if the Station saw one */
+  /** The machine's Preheat when it started (on, or ended in the 30 min before), if the Station saw one */
   preheat?: PreheatBefore;
   /** The curve every 5 s: [t, ...CURVE_COLS], 0.1 °C */
   curve?: (number | null)[][];

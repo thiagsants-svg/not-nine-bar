@@ -242,9 +242,13 @@ export function useMachineLive({
     if (ph && ph.heating == null && ph.first <= start + 5_000) ph.heating = start;
     heatRunRef.current = stepHeatRun(heatRunRef.current, heatSamples, heatTarget, start, {
       kettle: kettleRef.current.got,
-      // A Preheat that ran in the 30 min before this heating (or into it)
+      // When it was put to heat: was the Preheat on (its countdown seen in the last 15 s), and for how long
       preheat: ph && ph.heating === start && start - ph.last < 30 * 60_000
-        ? { startedSecBefore: Math.round((start - ph.first) / 1000), ranSec: Math.round((Math.min(ph.last, start) - ph.first) / 1000) }
+        ? {
+            activeAtStart: start - ph.last < 15_000,
+            ranSec: Math.round((Math.min(ph.last, start) - ph.first) / 1000),
+            startedSecBefore: Math.round((start - ph.first) / 1000),
+          }
         : undefined,
       voltage: voltageRef.current || undefined,
       firmware: firmwareRef.current,

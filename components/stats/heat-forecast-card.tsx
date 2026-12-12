@@ -106,7 +106,9 @@ export function HeatForecastCard() {
                   {r.water.kind ? <> · {r.water.kind} water in at {clock(r.water.addedAt ?? 0)} (tube {r.water.tubeBefore?.toFixed(0)} → {r.water.tubeMinAfter?.toFixed(0)} °C)</>
                     : waterKind(r) !== "unknown" && <> · {waterKind(r)} water</>}
                   {r.kettle?.temp != null && <> · kettle {r.kettle.temp.toFixed(0)} °C</>}
-                  {r.preheat && <> · preheat {clock(r.preheat.ranSec)} (pressed {clock(r.preheat.startedSecBefore)} before)</>}
+                  {r.preheat && (r.preheat.activeAtStart
+                    ? <> · preheat on for {clock(r.preheat.ranSec)}</>
+                    : <> · preheat {clock(r.preheat.ranSec)}, off {clock(r.preheat.startedSecBefore - r.preheat.ranSec)} before</>)}
                   {r.water.readyAt != null && <> · water in {clock(r.water.readyAt)}{w ? ` (first said ${clock(w.at)})` : ""}</>}
                   {r.barDown.readyAt != null && <> · Bar down {r.barDown.how === "settled" ? "settled" : "ready"} in {clock(r.barDown.readyAt)}{b ? ` (first said ${clock(b.at)})` : ""}</>}
                 </li>
