@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  barDownState, dropOldest, heatErrors, heatVersion, heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, trimRuns, waterKind, waterForecast, waterLeft,
+  barDownState, dropOldest, groupOvershoots, heatErrors, heatVersion, overshootsNow, heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, trimRuns, waterKind, waterForecast, waterLeft,
   type HeatRun, type HeatSample,
 } from "../heat-log";
 
@@ -174,5 +174,16 @@ describe("the software a heating ran on", () => {
   it("keeps the ESP32 firmware, so flashing it alone starts a new group", () => {
     expect(heatVersion({ image_version: "2026M1556-stable", firmware: "0.2.24-546-g8c7eded7" })).toBe("2026M1556-stable · 0.2.24-546-g8c7eded7");
     expect(heatVersion({ image_version: "", firmware: "" })).toBeUndefined();
+  });
+});
+
+describe("firmware that heats with stored heat", () => {
+  const run = (fw: string, barDown: number) => ({ start: 1, target: 94, firmware: fw, water: { guesses: [] }, barDown: { guesses: [] },
+    curve: [[0, 30, 30, 30, 30, 30], [200, 93, 101, 101, 100, barDown]] } as unknown as HeatRun);
+  it("the group past the target on this firmware: no Bar down ready", () => {
+    expect(groupOvershoots([run("old", 93), run("new", 100.6)], "new")).toBe(true);
+    expect(groupOvershoots([run("old", 93), run("new", 100.6)], "old")).toBe(false);
+    expect(overshootsNow([{ t: 1, temp: 90, barDown: 97.5 }], 94)).toBe(true);
+    expect(overshootsNow([{ t: 1, temp: 90, barDown: 96 }], 94)).toBe(false);
   });
 });

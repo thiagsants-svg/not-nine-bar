@@ -34,7 +34,7 @@ function fmtDose(v: number): string {
 
 export function RecipePanel({
   profiles, base, recipe, editable, onChange, onPickCoffee, onToggleGrinder, grinderLink,
-  autoBrew, onAutoBrew,
+  autoBrew, onAutoBrew, noBarDown,
 }: {
   profiles: Profile[]; base: Profile | null; recipe: Recipe; editable: boolean;
   onChange: (patch: Partial<Recipe>) => void;
@@ -42,6 +42,8 @@ export function RecipePanel({
   onToggleGrinder: () => void;
   grinderLink: LinkState;
   autoBrew: AutoBrew; onAutoBrew: (v: AutoBrew) => void;
+  /** Hide "Bar down ready" (this firmware runs the group past the target on purpose) */
+  noBarDown?: boolean;
 }) {
   // Recent beans come from localStorage: loaded when the field gets focus
   const [beans, setBeans] = useState<string[]>([]);
@@ -195,7 +197,7 @@ export function RecipePanel({
       </div>
       <div className="landscape:text-xs">
         {/* Not remembered: off on every page load, so a shot never starts by surprise */}
-        <AutoBrewPicker value={autoBrew} onChange={onAutoBrew} />
+        <AutoBrewPicker value={autoBrew} onChange={onAutoBrew} noBarDown={noBarDown} />
       </div>
     </div>
   );

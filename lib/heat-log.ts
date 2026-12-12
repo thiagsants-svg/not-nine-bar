@@ -381,6 +381,26 @@ export function stepHeatRun(
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
+/** Bar down above the target by more than this (°C): the group overshoots on purpose */
+const OVERSHOOT = 3;
+
+/**
+ * This firmware heats with stored heat: the heater cuts back early and the
+ * metal body finishes the job, so the group runs past the target on purpose
+ * (seen in a logged heating on it). Then the Bar down is no ready signal.
+ */
+export function groupOvershoots(runs: HeatRun[], firmware: string | undefined): boolean {
+  if (!firmware) return false;
+  return runs.some((r) => r.firmware === firmware
+    && (r.curve ?? []).some((c) => typeof c[5] === "number" && c[5] > r.target + OVERSHOOT));
+}
+
+/** The latest curve point is past the target that much (the same, live) */
+export function overshootsNow(samples: HeatSample[], target: number | null | undefined): boolean {
+  const b = samples[samples.length - 1]?.barDown;
+  return target != null && typeof b === "number" && b > target + OVERSHOOT;
+}
+
 /**
  * The software a heating ran on: the machine's image and its ESP32 firmware
  * (the heater's controller). A firmware flashed alone changes only the second,

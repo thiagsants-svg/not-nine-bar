@@ -11,10 +11,10 @@ function fmtDose(v: number): string {
   return v.toFixed(1).replace(/\.0$/, "");
 }
 
-export function RecipeSummary({ profile, recipe, autoBrew, onAutoBrew }: {
+export function RecipeSummary({ profile, recipe, autoBrew, onAutoBrew, noBarDown }: {
   profile: string | null; recipe: Recipe;
   /** While heating: the Auto brew switch stays at hand (undefined: not shown) */
-  autoBrew?: AutoBrew; onAutoBrew?: (v: AutoBrew) => void;
+  autoBrew?: AutoBrew; onAutoBrew?: (v: AutoBrew) => void; noBarDown?: boolean;
 }) {
   const g = grinderFields(recipe);
   const grind = g.grindUm != null ? `grind ${g.grindUm}`
@@ -34,7 +34,7 @@ export function RecipeSummary({ profile, recipe, autoBrew, onAutoBrew }: {
       </p>
       {recipe.coffee && <p className="truncate text-sm text-[var(--ink)]/65">{recipe.coffee}</p>}
       {autoBrew !== undefined && onAutoBrew && (
-        <div className="mt-1.5"><AutoBrewPicker value={autoBrew} onChange={onAutoBrew} /></div>
+        <div className="mt-1.5"><AutoBrewPicker value={autoBrew} onChange={onAutoBrew} noBarDown={noBarDown} /></div>
       )}
     </div>
   );

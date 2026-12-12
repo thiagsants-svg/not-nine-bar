@@ -168,7 +168,7 @@ export default function StationPage() {
   const { notices, noticeBusy, respondToNotice, onSocketNotice, showDemoNotice } = useMachineNotices(setError);
   const {
     connected, status, statusRef, preheatLeft, data, setData, grav, heatSamples, setHeatSamples,
-    preShot, setTemp, setSetTemp, heatTarget, heatPool, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
+    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
   } = useMachineLive({ onNotice: onSocketNotice, setError, setBusy, setTargetWeight, autoBrewRef, startedAtRef, loadedRecipeRef, onAutoBrewUsed: () => setAutoBrew("off") });
   const { grinderLink, linkRef, connectGrinder, toggleGrinder, live: grinderLive } =
     useGrinder({ grinder: recipe.grinder, setRecipe, setError, demo });
@@ -630,8 +630,8 @@ export default function StationPage() {
                   titleColor={needsWater ? "var(--water)" : waiting ? "var(--accent)" : "var(--heat)"}
                   hint={needsWater ? "Pour the water, then tap Water added"
                     : waiting ? (isPurgeWait(status) ? "Tap Purge to continue"
-                      : autoBrew === "water" ? "Auto brew is on: brewing now"
-                        : autoBrew === "bardown" ? "Auto brew: brews when the Bar down is ready"
+                      : autoBrew === "water" || (autoBrew === "bardown" && storedHeat) ? "Auto brew is on: brewing now"
+                        : autoBrew === "bardown" && !storedHeat ? "Auto brew: brews when the Bar down is ready"
                         : "Tap Brew when you're ready")
                     : changedAfterSlide ? `The machine keeps ${loadedParams!.dose} g · 1:${loadedParams!.ratio} · ${loadedParams!.temp} °C from the Slide: stop and slide again to change`
                     : "Prep the puck and cup"}
@@ -666,7 +666,7 @@ export default function StationPage() {
           {/* While heating and during the shot the recipe can't change: one line, and the chart gets the room */}
           {brewing || demo || (tempView && !preheating) ? (
             <RecipeSummary profile={baseProfile?.name ?? null} recipe={recipe}
-              autoBrew={brewing || demo ? undefined : autoBrew}
+              autoBrew={brewing || demo ? undefined : autoBrew} noBarDown={storedHeat}
               onAutoBrew={(v) => { setAutoBrew(v); autoBrewRef.current = v; }} />
           ) : (
           <RecipePanel
@@ -678,7 +678,7 @@ export default function StationPage() {
             onPickCoffee={pickCoffee}
             onToggleGrinder={toggleGrinder}
             grinderLink={grinderLink}
-            autoBrew={autoBrew}
+            autoBrew={autoBrew} noBarDown={storedHeat}
             onAutoBrew={(v) => { setAutoBrew(v); autoBrewRef.current = v; }}
           />
           )}

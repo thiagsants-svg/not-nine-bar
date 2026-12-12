@@ -9,7 +9,7 @@
 import { activeTargets } from "@/lib/shot-facts";
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { HeatPoint, ShotPoint } from "@/components/shot-charts";
-import { heatGoal, heatVersion, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, type HeatPool, type HeatRun, type KettleAtStart } from "@/lib/heat-log";
+import { groupOvershoots, heatGoal, heatVersion, learnPool, overshootsNow, loadHeatRuns, stampFirmware, stepHeatRun, type HeatPool, type HeatRun, type KettleAtStart } from "@/lib/heat-log";
 import { getKettleIp, readKettle, validKettleHost } from "@/lib/kettle";
 import { barDownGo, type AutoBrew } from "@/lib/station/auto-brew";
 import { getMachineInfo } from "@/lib/machine-api";
@@ -58,6 +58,10 @@ export function useMachineLive({
   const autoFiredRef = useRef(false);
   /** Latest group temperatures from the machine's "sensors" event. */
   const groupTempsRef = useRef<Partial<LiveTemperatures>>({});
+  /** This machine's firmware runs the group past the target on purpose (stored heat): no Bar down ready */
+  const [storedHeat, setStoredHeat] = useState(false);
+  const storedHeatRef = useRef(false);
+  useEffect(() => { storedHeatRef.current = storedHeat; }, [storedHeat]);
   /** The piston's position (mm), kept only while the machine purges: it changes several times a second */
   const [pistonPos, setPistonPos] = useState<number | null>(null);
   /** Last temperature target the machine reported (shown as "set" during the shot). */
@@ -128,7 +132,7 @@ export function useMachineLive({
         if (autoBrewRef.current !== "off" && preShotRef.current && !autoFiredRef.current
             && now - startedAtRef.current < 15 * 60_000
             && isClickToStart(s)
-            && (autoBrewRef.current === "water" || barDownGo(heatRef.current, goal))) {
+            && (autoBrewRef.current === "water" || storedHeatRef.current || barDownGo(heatRef.current, goal))) {
           autoFiredRef.current = true;
           autoBrewRef.current = "off";
           onAutoBrewUsed?.();
@@ -208,9 +212,22 @@ export function useMachineLive({
   /** The kettle read near the start of each heating (read only, when its address is set); a few tries, it doesn't always answer */
   const kettleRef = useRef<{ start: number; tries: number; lastTry: number; busy: boolean; got?: KettleAtStart }>({ start: 0, tries: 0, lastTry: 0, busy: false });
   const [heatPool, setHeatPool] = useState<HeatPool | null>(null);
+  // The version on connecting, so the Station knows the firmware before any heating
+  useEffect(() => {
+    if (!connected || voltageRef.current !== undefined) return;
+    voltageRef.current = 0; // asked once
+    getMachineInfo().then((i) => {
+      voltageRef.current = i.mainVoltage || 0;
+      firmwareRef.current = heatVersion(i);
+      if (firmwareRef.current) stampFirmware(firmwareRef.current);
+      setStoredHeat(groupOvershoots(loadHeatRuns(), firmwareRef.current));
+    }).catch(() => { voltageRef.current = undefined; });
+  }, [connected]);
+
   useEffect(() => {
     const start = heatStartRef.current;
     if (start == null) return;
+    if (!storedHeatRef.current && firmwareRef.current && overshootsNow(heatSamples, heatTarget)) setStoredHeat(true);
     if (voltageRef.current === undefined) {
       voltageRef.current = 0; // asked once
       getMachineInfo().then((i) => {
@@ -272,6 +289,6 @@ export function useMachineLive({
 
   return {
     connected, status, statusRef, preheatLeft, data, setData, grav, heatSamples, setHeatSamples,
-    preShot, setTemp, setSetTemp, heatTarget, heatPool, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
+    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
   };
 }
