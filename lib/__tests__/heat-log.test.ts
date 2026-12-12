@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  barDownState, dropOldest, heatErrors, heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, trimRuns, waterForecast, waterLeft,
+  barDownState, dropOldest, heatErrors, heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, trimRuns, waterKind, waterForecast, waterLeft,
   type HeatRun, type HeatSample,
 } from "../heat-log";
 
@@ -149,5 +149,19 @@ describe("keeping heatings per firmware", () => {
     const runs = [run(1, "old"), run(2, "old"), run(3, "new")];
     expect(dropOldest(runs, 3).map((r) => r.start)).toEqual([2, 3]);
     expect(dropOldest([run(3, "new")], 3)).toHaveLength(1);
+  });
+});
+
+describe("hot or cold water from the curve", () => {
+  const withTube = (temps: number[]) => ({ start: 1, target: 94, startTemp: temps[0], water: { guesses: [] }, barDown: { guesses: [] },
+    curve: temps.map((v, i) => [i * 5, v]) } as unknown as HeatRun);
+  it("kettle water makes the tube jump", () => expect(waterKind(withTube([30, 35, 59, 63, 66, 70, 74, 77, 80, 84]))).toBe("hot"));
+  it("cold water barely moves it", () => expect(waterKind(withTube([30, 30, 30, 31, 31, 31, 32, 33, 34, 35]))).toBe("cold"));
+  it("a heating started warm can't tell", () => expect(waterKind(withTube([75, 78, 80, 82, 84, 85, 86, 87, 88, 89]))).toBe("unknown"));
+  it("keeps the kettle's reading once", () => {
+    const k = { temp: 93, target: 94, state: "hold", t: 20 };
+    const run = stepHeatRun(null, [{ t: 0, temp: 30 }], 94, 1000, { kettle: k });
+    expect(run?.kettle).toEqual(k);
+    expect(stepHeatRun(run, [{ t: 0, temp: 30 }, { t: 5, temp: 31 }], 94, 1000, { kettle: { ...k, temp: 50 } })?.kettle?.temp).toBe(93);
   });
 });

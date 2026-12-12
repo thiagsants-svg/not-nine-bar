@@ -41,7 +41,7 @@ export function HeatForecastCard() {
   }
   // Hot water from the kettle and cold tap water heat very differently: scored apart (worked out from the dip, nothing to tap)
   const kinds = (["cold", "hot", "unknown"] as const).filter((k) => runs.some((r) => waterKind(r) === k));
-  const kindLabel = { cold: "Cold water poured in", hot: "Hot water poured in", unknown: "Water step not seen" };
+  const kindLabel = { cold: "Cold water poured in", hot: "Hot water poured in", unknown: "Started warm, or not seen" };
   const tables = [
     { key: "water" as const, title: "Water" },
     { key: "barDown" as const, title: "Bar down (within 2 °C)" },
@@ -103,7 +103,9 @@ export function HeatForecastCard() {
                   {r.startBarDown != null ? ` · group at ${r.startBarDown.toFixed(0)} °C` : ""}
                   {r.sincePrevMin != null && r.sincePrevMin < 24 * 60 ? ` · ${r.sincePrevMin} min after the last heating` : ""}
                   {r.machineReadyAt != null && <> · machine said ready in {clock(r.machineReadyAt)}</>}
-                  {r.water.kind && <> · {r.water.kind} water in at {clock(r.water.addedAt ?? 0)} (tube {r.water.tubeBefore?.toFixed(0)} → {r.water.tubeMinAfter?.toFixed(0)} °C)</>}
+                  {r.water.kind ? <> · {r.water.kind} water in at {clock(r.water.addedAt ?? 0)} (tube {r.water.tubeBefore?.toFixed(0)} → {r.water.tubeMinAfter?.toFixed(0)} °C)</>
+                    : waterKind(r) !== "unknown" && <> · {waterKind(r)} water</>}
+                  {r.kettle?.temp != null && <> · kettle {r.kettle.temp.toFixed(0)} °C</>}
                   {r.water.readyAt != null && <> · water in {clock(r.water.readyAt)}{w ? ` (first said ${clock(w.at)})` : ""}</>}
                   {r.barDown.readyAt != null && <> · Bar down {r.barDown.how === "settled" ? "settled" : "ready"} in {clock(r.barDown.readyAt)}{b ? ` (first said ${clock(b.at)})` : ""}</>}
                 </li>

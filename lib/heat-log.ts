@@ -215,7 +215,12 @@ export interface HeatContext {
   firmware?: string;
   /** Past heatings to learn the forecast from (learnPool) */
   pool?: HeatPool | null;
+  /** The kettle's reading near the start (Fellow Stagg over Wi-Fi), when it answered */
+  kettle?: KettleAtStart;
 }
+
+/** The kettle when the heating started: how hot the water poured in was */
+export interface KettleAtStart { temp: number | null; target: number | null; state: string | null; t: number }
 
 export interface HeatRun {
   /** When the heating started, epoch ms */
@@ -235,6 +240,8 @@ export interface HeatRun {
   machineReadyAt?: number;
   /** Last second of the heating seen */
   lastT?: number;
+  /** The kettle near the start, if it was connected and answered */
+  kettle?: KettleAtStart;
   /** The curve every 5 s: [t, ...CURVE_COLS], 0.1 °C */
   curve?: (number | null)[][];
   water: {
@@ -325,6 +332,7 @@ export function stepHeatRun(
   if (ctx.firmware) run.firmware = ctx.firmware;
   if (ctx.profile) run.profile = ctx.profile;
   let changed = false;
+  if (ctx.kettle && !run.kettle) { run.kettle = ctx.kettle; changed = true; }
   const due = (g: HeatGuess[]) => !g.length || last.t - g[g.length - 1].t >= EVERY;
 
   // The curve, every 5 s
@@ -407,7 +415,21 @@ export function heatErrors(runs: HeatRun[], which: "water" | "barDown", kind?: "
   });
 }
 
-/** How the water went in: hot, cold, or unknown (no water step seen, or the dip not finished) */
+/**
+ * How the water went in: hot, cold, or unknown. From the dip when the machine
+ * asked for water; otherwise (water poured right after starting, the usual way)
+ * from the tube in the first 45 s of a heating started cold: kettle water makes
+ * it jump 15 °C or more, cold water barely moves it (under 8 °C). A heating
+ * started warm (tube above 50 °C) can't tell.
+ */
 export function waterKind(r: HeatRun): "hot" | "cold" | "unknown" {
-  return r.water.kind ?? "unknown";
+  if (r.water.kind) return r.water.kind;
+  const c = r.curve ?? [];
+  const t0 = c[0]?.[1];
+  if (typeof t0 !== "number" || t0 > 50) return "unknown";
+  const early = c.filter((row) => (row[0] ?? 0) <= 45 && typeof row[1] === "number");
+  const rise = Math.max(...early.map((row) => (row[1] as number) - t0));
+  if (rise >= 15) return "hot";
+  if (early.some((row) => (row[0] ?? 0) >= 40) && rise < 8) return "cold";
+  return "unknown";
 }

@@ -9,7 +9,8 @@
 import { activeTargets } from "@/lib/shot-facts";
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { HeatPoint, ShotPoint } from "@/components/shot-charts";
-import { heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, type HeatPool, type HeatRun } from "@/lib/heat-log";
+import { heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, type HeatPool, type HeatRun, type KettleAtStart } from "@/lib/heat-log";
+import { getKettleIp, readKettle, validKettleHost } from "@/lib/kettle";
 import { barDownGo, type AutoBrew } from "@/lib/station/auto-brew";
 import { getMachineInfo } from "@/lib/machine-api";
 import { machineVersion } from "@/lib/machine-update";
@@ -197,6 +198,8 @@ export function useMachineLive({
   const firmwareRef = useRef<string | undefined>(undefined);
   /** Past heatings the forecast learns from: picked once per heating (and again once the version is known) */
   const poolKeyRef = useRef("");
+  /** The kettle read near the start of each heating (read only, when its address is set); a few tries, it doesn't always answer */
+  const kettleRef = useRef<{ start: number; tries: number; lastTry: number; busy: boolean; got?: KettleAtStart }>({ start: 0, tries: 0, lastTry: 0, busy: false });
   const [heatPool, setHeatPool] = useState<HeatPool | null>(null);
   useEffect(() => {
     const start = heatStartRef.current;
@@ -217,7 +220,17 @@ export function useMachineLive({
       pool = firmwareRef.current ? learnPool(loadHeatRuns(), firmwareRef.current, start) : null;
       setHeatPool(pool);
     }
+    const k = kettleRef.current;
+    if (k.start !== start) kettleRef.current = { start, tries: 0, lastTry: 0, busy: false };
+    const kt = kettleRef.current, ip = getKettleIp(), t = heatSamples[heatSamples.length - 1]?.t ?? 0;
+    if (!kt.got && !kt.busy && kt.tries < 5 && t < 120 && validKettleHost(ip) && Date.now() - kt.lastTry > 20_000) {
+      kt.busy = true; kt.tries++; kt.lastTry = Date.now();
+      readKettle(ip).then((r) => {
+        if (kettleRef.current === kt && r.temp != null) kt.got = { temp: r.temp, target: r.target, state: r.state, t: Math.round(t) };
+      }).catch(() => {}).finally(() => { kt.busy = false; });
+    }
     heatRunRef.current = stepHeatRun(heatRunRef.current, heatSamples, heatTarget, start, {
+      kettle: kettleRef.current.got,
       voltage: voltageRef.current || undefined,
       firmware: firmwareRef.current,
       pool,
