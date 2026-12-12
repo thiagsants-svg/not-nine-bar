@@ -217,7 +217,12 @@ export interface HeatContext {
   pool?: HeatPool | null;
   /** The kettle's reading near the start (Fellow Stagg over Wi-Fi), when it answered */
   kettle?: KettleAtStart;
+  /** The machine's Preheat before this heating, if one ran in the 30 min before */
+  preheat?: PreheatBefore;
 }
+
+/** A Preheat before the heating: how long before it started, and how long it ran (s) */
+export interface PreheatBefore { startedSecBefore: number; ranSec: number }
 
 /** The kettle when the heating started: how hot the water poured in was */
 export interface KettleAtStart { temp: number | null; target: number | null; state: string | null; t: number }
@@ -242,6 +247,8 @@ export interface HeatRun {
   lastT?: number;
   /** The kettle near the start, if it was connected and answered */
   kettle?: KettleAtStart;
+  /** The machine's Preheat before it, if the Station saw one */
+  preheat?: PreheatBefore;
   /** The curve every 5 s: [t, ...CURVE_COLS], 0.1 °C */
   curve?: (number | null)[][];
   water: {
@@ -333,6 +340,7 @@ export function stepHeatRun(
   if (ctx.profile) run.profile = ctx.profile;
   let changed = false;
   if (ctx.kettle && !run.kettle) { run.kettle = ctx.kettle; changed = true; }
+  if (ctx.preheat && !run.preheat) { run.preheat = ctx.preheat; changed = true; }
   const due = (g: HeatGuess[]) => !g.length || last.t - g[g.length - 1].t >= EVERY;
 
   // The curve, every 5 s

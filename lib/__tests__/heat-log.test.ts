@@ -164,4 +164,8 @@ describe("hot or cold water from the curve", () => {
     expect(run?.kettle).toEqual(k);
     expect(stepHeatRun(run, [{ t: 0, temp: 30 }, { t: 5, temp: 31 }], 94, 1000, { kettle: { ...k, temp: 50 } })?.kettle?.temp).toBe(93);
   });
+  it("keeps the Preheat seen before it", () => {
+    const run = stepHeatRun(null, [{ t: 0, temp: 30 }], 94, 2000, { preheat: { startedSecBefore: 300, ranSec: 240 } });
+    expect(run?.preheat).toEqual({ startedSecBefore: 300, ranSec: 240 });
+  });
 });

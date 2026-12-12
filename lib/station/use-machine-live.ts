@@ -49,6 +49,8 @@ export function useMachineLive({
   const [grav, setGrav] = useState<number | null>(null);
   const [heatSamples, setHeatSamples] = useState<HeatPoint[]>([]);
   const heatStartRef = useRef<number | null>(null);
+  /** The machine's Preheat (from its own countdown, so pressed here or on the machine): when it began and was last seen running */
+  const preheatRef = useRef<{ first: number; last: number; heating?: number } | null>(null);
   /** The same curve, for the Auto brew check inside the socket handler */
   const heatRef = useRef<HeatPoint[]>([]);
   /** From the first "heating" until extraction starts (or the machine goes idle). */
@@ -77,7 +79,13 @@ export function useMachineLive({
     const handlers: Parameters<typeof connectSocket>[0] = {
       connect: () => setConnected(true),
       error: () => setConnected(false),
-      heater: (sec) => setPreheatLeft(sec),
+      heater: (sec) => {
+        setPreheatLeft(sec);
+        if (sec > 0) {
+          const now = Date.now(), p = preheatRef.current;
+          if (p && now - p.last < 60_000) p.last = now; else preheatRef.current = { first: now, last: now };
+        }
+      },
       disconnect: () => { setConnected(false); setPreheatLeft(0); },
       notification: onNotice,
       temperatures: (g) => {
@@ -229,8 +237,15 @@ export function useMachineLive({
         if (kettleRef.current === kt && r.temp != null) kt.got = { temp: r.temp, target: r.target, state: r.state, t: Math.round(t) };
       }).catch(() => {}).finally(() => { kt.busy = false; });
     }
+    const ph = preheatRef.current;
+    // One Preheat belongs to one heating: the first that starts after it
+    if (ph && ph.heating == null && ph.first <= start + 5_000) ph.heating = start;
     heatRunRef.current = stepHeatRun(heatRunRef.current, heatSamples, heatTarget, start, {
       kettle: kettleRef.current.got,
+      // A Preheat that ran in the 30 min before this heating (or into it)
+      preheat: ph && ph.heating === start && start - ph.last < 30 * 60_000
+        ? { startedSecBefore: Math.round((start - ph.first) / 1000), ranSec: Math.round((Math.min(ph.last, start) - ph.first) / 1000) }
+        : undefined,
       voltage: voltageRef.current || undefined,
       firmware: firmwareRef.current,
       pool,
