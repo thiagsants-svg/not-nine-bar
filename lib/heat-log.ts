@@ -382,6 +382,16 @@ export function stepHeatRun(
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
 /**
+ * The software a heating ran on: the machine's image and its ESP32 firmware
+ * (the heater's controller). A firmware flashed alone changes only the second,
+ * so both are kept. Heatings logged before this carry the image's name only.
+ */
+export function heatVersion(info: { image_version?: string; firmware?: string }): string | undefined {
+  const v = [info.image_version, info.firmware].filter(Boolean).join(" · ");
+  return v || undefined;
+}
+
+/**
  * Heatings logged before the machine's software version was kept: they get
  * the version seen now (the update that changes the heating hadn't come yet).
  */

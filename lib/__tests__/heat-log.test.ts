@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  barDownState, dropOldest, heatErrors, heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, trimRuns, waterKind, waterForecast, waterLeft,
+  barDownState, dropOldest, heatErrors, heatVersion, heatGoal, learnPool, loadHeatRuns, stampFirmware, stepHeatRun, trimRuns, waterKind, waterForecast, waterLeft,
   type HeatRun, type HeatSample,
 } from "../heat-log";
 
@@ -167,5 +167,12 @@ describe("hot or cold water from the curve", () => {
   it("keeps the Preheat seen before it", () => {
     const run = stepHeatRun(null, [{ t: 0, temp: 30 }], 94, 2000, { preheat: { activeAtStart: true, ranSec: 240, startedSecBefore: 240 } });
     expect(run?.preheat).toEqual({ activeAtStart: true, ranSec: 240, startedSecBefore: 240 });
+  });
+});
+
+describe("the software a heating ran on", () => {
+  it("keeps the ESP32 firmware, so flashing it alone starts a new group", () => {
+    expect(heatVersion({ image_version: "2026M1556-stable", firmware: "0.2.24-546-g8c7eded7" })).toBe("2026M1556-stable · 0.2.24-546-g8c7eded7");
+    expect(heatVersion({ image_version: "", firmware: "" })).toBeUndefined();
   });
 });
