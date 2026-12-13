@@ -56,6 +56,8 @@ export default function StatsPage() {
   const [history, setHistory] = useState<ShotEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [faces, setFaces] = useState<Record<string, Face>>({});
+  /** The bar under the finger in "Shots per day": its numbers in a card above the chart */
+  const [barAt, setBarAt] = useState<number | null>(null);
   const [shelf] = useState<Coffee[]>(() => (typeof window === "undefined" ? [] : listCoffees()));
   const [now] = useState(() => Date.now());
 
@@ -136,14 +138,33 @@ export default function StatsPage() {
 
             {/* Shots per day (or week) */}
             <p className={section}>Shots per {period.by}</p>
-            <div className="mt-2 flex h-36 items-end gap-[2px] border-b border-[var(--ink)]/25">
-              {stats.buckets.map((b) => (
-                <div key={b.start} className="flex h-full min-w-0 flex-1 flex-col justify-end"
-                  title={`${fmtDay(b.start)}: ${b.shots} shot${b.shots === 1 ? "" : "s"}, ${Math.round(b.grams)} g`}>
-                  {b.shots > 0 && <span className="text-center text-xs tabular-nums text-[var(--ink)]/70">{b.shots}</span>}
-                  <div className="rounded-t-sm bg-[var(--primary)]" style={{ height: `${(b.shots / maxBar) * 85}%` }} />
+            {/* Thin bars on a faint dotted grid, the scale on the right; the finger shows a bar's numbers */}
+            {(() => {
+              const hb = barAt != null ? stats.buckets[barAt] : null;
+              return (
+                <p className="mt-1 h-5 text-sm tabular-nums text-[var(--ink)]/75">
+                  {hb ? <><b className="text-[var(--ink)]">{hb.shots} shot{hb.shots === 1 ? "" : "s"}</b> · {Math.round(hb.grams)} g · {fmtDay(hb.start)}</>
+                    : <span className="text-[var(--ink)]/50">Touch a bar for its numbers</span>}
+                </p>
+              );
+            })()}
+            <div className="relative mt-1 h-36 pr-7" onPointerLeave={() => setBarAt(null)}>
+              {[maxBar, maxBar / 2, 0].map((v, i) => (
+                <div key={i} className="pointer-events-none absolute left-0 right-0 flex items-center" style={{ bottom: `${(v / maxBar) * 85}%` }}>
+                  <div className={`flex-1 ${v === 0 ? "border-t border-[var(--ink)]/25" : "border-t border-dotted border-[var(--ink)]/15"}`} />
+                  <span className="w-7 translate-y-[-1px] pl-1.5 text-xs tabular-nums text-[var(--ink)]/55">{Number.isInteger(v) ? v : v.toFixed(1)}</span>
                 </div>
               ))}
+              <div className="relative flex h-full items-end gap-[3px]">
+                {stats.buckets.map((b, i) => (
+                  <div key={b.start} className="flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-end"
+                    onPointerEnter={() => setBarAt(i)} onPointerDown={() => setBarAt(i)}
+                    title={`${fmtDay(b.start)}: ${b.shots} shot${b.shots === 1 ? "" : "s"}, ${Math.round(b.grams)} g`}>
+                    <div className={`mx-auto w-full max-w-3 rounded-full bg-[var(--primary)] transition-opacity ${barAt != null && barAt !== i ? "opacity-35" : ""}`}
+                      style={{ height: b.shots ? `max(4px, ${(b.shots / maxBar) * 85}%)` : 0 }} />
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="mt-1 flex justify-between text-xs tabular-nums text-[var(--ink)]/60">
               <span>{stats.buckets[0] ? fmtDay(stats.buckets[0].start) : ""}</span>

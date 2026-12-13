@@ -22,12 +22,14 @@ const today = () => {
 };
 const pct = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(Math.round(x))}%`;
 
-const W = 640, H = 190, PAD = { l: 40, r: 10, t: 14, b: 22 };
+const W = 640, H = 190, PAD = { l: 8, r: 40, t: 14, b: 22 };
 
 export function PistonCard({ onRead }: { onRead?: () => void } = {}) {
   const [readings, setReadings] = useState<LiftReading[]>(() => (typeof window === "undefined" ? [] : cachedReadings()));
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The week under the finger on the chart (crosshair and its numbers) */
+  const [weekAt, setWeekAt] = useState<number | null>(null);
   const [log, setLog] = useState<Maintenance[]>(() => (typeof window === "undefined" ? [] : listMaintenance()));
   const [adding, setAdding] = useState(false);
   const [day, setDay] = useState(today);
@@ -118,8 +120,8 @@ export function PistonCard({ onRead }: { onRead?: () => void } = {}) {
                 aria-label={`Weekly motor current from ${sum.first.toFixed(2)} to ${sum.now.toFixed(2)} amps`}>
                 {ticks.map((t) => (
                   <g key={t}>
-                    <line x1={PAD.l} x2={W - PAD.r} y1={sy(t)} y2={sy(t)} stroke="var(--ink)" strokeOpacity={0.12} />
-                    <text x={PAD.l - 6} y={sy(t) + 4} textAnchor="end" fontSize={11} fill="var(--ink)" fillOpacity={0.6}>{t.toFixed(1)}</text>
+                    <line x1={PAD.l} x2={W - PAD.r} y1={sy(t)} y2={sy(t)} stroke="var(--ink)" strokeOpacity={0.15} strokeDasharray="1 5" />
+                    <text x={W - PAD.r + 6} y={sy(t) + 4} fontSize={11} fill="var(--ink)" fillOpacity={0.6}>{t.toFixed(1)}</text>
                   </g>
                 ))}
                 {log.map((m) => {
@@ -136,16 +138,38 @@ export function PistonCard({ onRead }: { onRead?: () => void } = {}) {
                 {out && ([["soon", out.soon], ["due", out.due]] as const).map(([label, a]) => a <= y1 && (
                   <g key={label}>
                     <line x1={PAD.l} x2={W - PAD.r} y1={sy(a)} y2={sy(a)} stroke={label === "due" ? "var(--bad)" : "var(--warn)"} strokeDasharray="6 4" strokeWidth={1.5} />
-                    <text x={W - PAD.r - 2} y={sy(a) - 4} textAnchor="end" fontSize={11} fill={label === "due" ? "var(--bad)" : "var(--warn)"}>{label}</text>
+                    <text x={W - PAD.r - 4} y={sy(a) - 4} textAnchor="end" fontSize={11} fill={label === "due" ? "var(--bad)" : "var(--warn)"}>{label}</text>
                   </g>
                 ))}
-                <polyline fill="none" stroke="var(--primary)" strokeWidth={2.5} strokeLinejoin="round"
+                <polyline fill="none" stroke="var(--primary)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"
                   points={weeks.map((w) => `${sx(w.start)},${sy(w.amps)}`).join(" ")} />
-                {weeks.map((w) => (
-                  <circle key={w.start} cx={sx(w.start)} cy={sy(w.amps)} r={3} fill="var(--primary)">
-                    <title>{`Week of ${fmtDay(w.start)}: ${w.amps.toFixed(2)} A (${w.shots} shot${w.shots === 1 ? "" : "s"})`}</title>
-                  </circle>
-                ))}
+                {/* The latest week: a dot at the end of the line */}
+                {(() => { const w = weeks[weeks.length - 1]; return (
+                  <circle cx={sx(w.start)} cy={sy(w.amps)} r={4.5} fill="var(--primary)" stroke="var(--paper)" strokeWidth={2} />
+                ); })()}
+                {/* Crosshair on the week under the finger */}
+                {weekAt != null && weeks[weekAt] && (() => {
+                  const w = weeks[weekAt], x = sx(w.start), y = sy(w.amps);
+                  const label = `${fmtDay(w.start)} · ${w.amps.toFixed(2)} A · ${w.shots} shot${w.shots === 1 ? "" : "s"}`;
+                  const right = x > (PAD.l + W - PAD.r) / 2;
+                  return (
+                    <g pointerEvents="none">
+                      <line x1={x} x2={x} y1={PAD.t} y2={H - PAD.b} stroke="var(--ink)" strokeOpacity={0.35} />
+                      <circle cx={x} cy={y} r={4} fill="var(--primary)" />
+                      <text x={right ? x - 8 : x + 8} y={PAD.t + 10} textAnchor={right ? "end" : "start"} fontSize={12} fontWeight={700} fill="var(--ink)">{label}</text>
+                    </g>
+                  );
+                })()}
+                {/* Catches the finger over the plot: the nearest week */}
+                <rect x={PAD.l} y={PAD.t} width={W - PAD.l - PAD.r} height={H - PAD.t - PAD.b} fill="transparent"
+                  onPointerLeave={() => setWeekAt(null)}
+                  onPointerMove={(e) => {
+                    const box = e.currentTarget.ownerSVGElement!.getBoundingClientRect();
+                    const vx = ((e.clientX - box.left) / box.width) * W;
+                    let best = 0;
+                    weeks.forEach((w, i) => { if (Math.abs(sx(w.start) - vx) < Math.abs(sx(weeks[best].start) - vx)) best = i; });
+                    setWeekAt(best);
+                  }} />
                 <text x={PAD.l} y={H - 5} fontSize={11} fill="var(--ink)" fillOpacity={0.6}>{fmtDay(x0)}</text>
                 <text x={W - PAD.r} y={H - 5} textAnchor="end" fontSize={11} fill="var(--ink)" fillOpacity={0.6}>{fmtDay(x1)}</text>
               </svg>
