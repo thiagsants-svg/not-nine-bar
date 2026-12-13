@@ -42,6 +42,7 @@ export function applyDemo(demoParam: string | null, s: {
         barMidDown: 40 + 42 * k, barDown: 41 + 36 * k, ext1: 39 + 30 * k, ext2: 39 + 28 * k,
         // Full power, then it backs off near the end
         power: i < 75 ? 100 : 24,
+        current: i < 75 ? 3.8 : 0.9,
       };
     }));
     s.setSetTemp(94);

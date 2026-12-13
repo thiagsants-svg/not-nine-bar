@@ -49,6 +49,13 @@ export function heaterPowerFor(g: Partial<LiveTemperatures>): number | undefined
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
+/** The heater's current (A) from the machine's "sensors" event, if it sends it */
+export function heaterCurrentFor(g: Partial<LiveTemperatures>): number | undefined {
+  const r = g as Record<string, unknown>;
+  const v = r.bh_cur ?? r.bandheater_current;
+  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+}
+
 /** Gravimetric flow (g/s) from the last ~1 s of scale readings (fallback only). */
 export function gravFlow(samples: { t: number; w: number }[]): number | null {
   if (samples.length < 2) return null;

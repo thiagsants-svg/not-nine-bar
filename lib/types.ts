@@ -273,4 +273,6 @@ export interface LiveTemperatures {
   m_pos?: number;
   /** The heater's power, 0 to 100 %; only in the "sensors" event */
   bh_pwr?: number;
+  /** The heater's current, A; only in the "sensors" event */
+  bh_cur?: number;
 }

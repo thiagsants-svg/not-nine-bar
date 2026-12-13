@@ -17,7 +17,7 @@ import { connectSocket, disconnectSocket, refreshNow } from "@/lib/machine-socke
 import { executeAction, type MachineNotification } from "@/lib/machine-api";
 import { getSavedIp } from "@/lib/connection-store";
 import { isClickToStart, isExtracting, isHeating, isIdle, isPurging, isWaitingForWater } from "@/lib/brew-state";
-import { explainError, gravFlow, groupTempsFor, heaterPowerFor } from "@/lib/station/format";
+import { explainError, gravFlow, groupTempsFor, heaterCurrentFor, heaterPowerFor } from "@/lib/station/format";
 import { readingsOf } from "@/lib/station/readings";
 import type { ActionType, LiveStatus, LiveTemperatures } from "@/lib/types";
 
@@ -146,7 +146,7 @@ export function useMachineLive({
         // Every thermometer, one point per second
         if (r.temp != null) {
           const temp = r.temp;
-          const reading = { temp, ...groupTempsFor(groupTempsRef.current), power: heaterPowerFor(groupTempsRef.current) };
+          const reading = { temp, ...groupTempsFor(groupTempsRef.current), power: heaterPowerFor(groupTempsRef.current), current: heaterCurrentFor(groupTempsRef.current) };
           // Curve for the whole pre-shot session (heating view)
           if (preShotRef.current) {
             if (heatStartRef.current == null) { heatStartRef.current = now; heatRef.current = []; setHeatSamples([]); }
@@ -212,12 +212,15 @@ export function useMachineLive({
   /** The kettle read near the start of each heating (read only, when its address is set); a few tries, it doesn't always answer */
   const kettleRef = useRef<{ start: number; tries: number; lastTry: number; busy: boolean; got?: KettleAtStart }>({ start: 0, tries: 0, lastTry: 0, busy: false });
   const [heatPool, setHeatPool] = useState<HeatPool | null>(null);
+  /** The mains voltage the machine is set to (for the heater's watts), once known */
+  const [voltage, setVoltage] = useState<number | null>(null);
   // The version on connecting, so the Station knows the firmware before any heating
   useEffect(() => {
     if (!connected || voltageRef.current !== undefined) return;
     voltageRef.current = 0; // asked once
     getMachineInfo().then((i) => {
       voltageRef.current = i.mainVoltage || 0;
+      setVoltage(i.mainVoltage || null);
       firmwareRef.current = heatVersion(i);
       if (firmwareRef.current) stampFirmware(firmwareRef.current);
       setStoredHeat(groupOvershoots(loadHeatRuns(), firmwareRef.current));
@@ -289,6 +292,6 @@ export function useMachineLive({
 
   return {
     connected, status, statusRef, preheatLeft, data, setData, grav, heatSamples, setHeatSamples,
-    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
+    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, voltage, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
   };
 }

@@ -41,7 +41,7 @@ describe("heating forecast", () => {
     expect(saved[0].barDown.guesses.length).toBeGreaterThan(5);
     expect(saved[0]).toMatchObject({ voltage: 240, profile: "LRv2", machineReadyAt: 400, lastT: 900, startGroup: { temp: 70, barDown: 68 } });
     expect(saved[0].curve).toHaveLength(181);
-    expect(saved[0].curve![1]).toEqual([5, 71, null, null, null, 68.5, null, null, null]);
+    expect(saved[0].curve![1]).toEqual([5, 71, null, null, null, 68.5, null, null, null, null]);
     const rows = heatErrors(saved, "barDown");
     expect(rows[0].avg).toBeLessThan(0); // optimistic far out
   });

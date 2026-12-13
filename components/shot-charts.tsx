@@ -386,6 +386,8 @@ export interface HeatPoint {
   ext2?: number;
   /** The heater's power, 0–100 % (not a thermometer: never drawn as a line) */
   power?: number;
+  /** The heater's current, A */
+  current?: number;
 }
 
 /** Group sensors, named like the machine's own Sensors page. */

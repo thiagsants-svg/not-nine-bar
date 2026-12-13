@@ -35,6 +35,7 @@ import { SlideToStart } from "@/components/slide-to-start";
 import { MachineNotice } from "@/components/machine-notice";
 import { RecentShots } from "@/components/recent-shots";
 import { RecipePanel } from "@/components/station/recipe-panel";
+import { HeaterReadout } from "@/components/station/heater-readout";
 import { Readout, SmallButton } from "@/components/station/readout";
 import { StationHeader } from "@/components/station/station-header";
 import { CUP_ASPECT, EspressoGlass } from "@/components/station/espresso-glass";
@@ -168,7 +169,7 @@ export default function StationPage() {
   const { notices, noticeBusy, respondToNotice, onSocketNotice, showDemoNotice } = useMachineNotices(setError);
   const {
     connected, status, statusRef, preheatLeft, data, setData, grav, heatSamples, setHeatSamples,
-    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
+    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, voltage, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
   } = useMachineLive({ onNotice: onSocketNotice, setError, setBusy, setTargetWeight, autoBrewRef, startedAtRef, loadedRecipeRef, onAutoBrewUsed: () => setAutoBrew("off") });
   const { grinderLink, linkRef, connectGrinder, toggleGrinder, live: grinderLive } =
     useGrinder({ grinder: recipe.grinder, setRecipe, setError, demo });
@@ -541,9 +542,10 @@ export default function StationPage() {
         <div ref={readoutsRef} className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.35fr)_minmax(0,0.8fr)_minmax(0,1.3fr)] gap-2 landscape:col-start-1">
           {/* While heating, before a shot: the heater's power in the Time spot (it shows no time yet) */}
           {(() => {
-            const power = heatSamples[heatSamples.length - 1]?.power;
+            const lastHeat = heatSamples[heatSamples.length - 1];
+            const power = lastHeat?.power;
             return !brewing && !data.length && tempView && typeof power === "number"
-              ? <Readout label="Heater" value={String(Math.round(power))} unit="%" color="var(--heat)" />
+              ? <HeaterReadout power={power} current={lastHeat?.current} voltage={demoHeat ? 240 : voltage} />
               : <Readout label="Time" value={brewing || data.length ? fmtClock(elapsed) : "—"} unit="" color="var(--ink)" />;
           })()}
           {/* Weight with the cup filling beside it (like the pressure dial), and the flow into the cup */}

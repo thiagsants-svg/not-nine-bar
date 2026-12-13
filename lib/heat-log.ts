@@ -19,6 +19,8 @@ export interface HeatSample {
   barUp?: number; barMidUp?: number; barMidDown?: number; barDown?: number; ext1?: number; ext2?: number;
   /** The heater's power, 0–100 % */
   power?: number;
+  /** The heater's current, A */
+  current?: number;
 }
 
 /**
@@ -36,7 +38,7 @@ export function heaterCutAt(samples: HeatSample[]): number | null {
 }
 
 /** The curve's columns, in the order kept in the log */
-export const CURVE_COLS = ["temp", "barUp", "barMidUp", "barMidDown", "barDown", "ext1", "ext2", "power"] as const;
+export const CURVE_COLS = ["temp", "barUp", "barMidUp", "barMidDown", "barDown", "ext1", "ext2", "power", "current"] as const;
 /** A curve row every this many seconds */
 const CURVE_EVERY = 5;
 
@@ -265,7 +267,7 @@ export interface HeatRun {
   kettle?: KettleAtStart;
   /** The machine's Preheat when it started (on, or ended in the 30 min before), if the Station saw one */
   preheat?: PreheatBefore;
-  /** The curve every 5 s: [t, ...CURVE_COLS], 0.1 °C (the heater's power in %, on runs logged since it was added) */
+  /** The curve every 5 s: [t, ...CURVE_COLS], 0.1 °C (then the heater's power in % and current in A, on runs logged since they were added) */
   curve?: (number | null)[][];
   water: {
     guesses: HeatGuess[]; readyAt?: number;
@@ -344,7 +346,7 @@ export function stepHeatRun(
     const prevEnd = prev ? prev.start + (prev.lastT ?? 0) * 1000 : null;
     run = {
       start: startMs, target, startTemp: first.temp, startBarDown: samples.find((p) => p.barDown != null)?.barDown,
-      startGroup: Object.fromEntries(CURVE_COLS.filter((k) => k !== "power" && typeof first[k] === "number").map((k) => [k, round1(first[k] as number)])),
+      startGroup: Object.fromEntries(CURVE_COLS.filter((k) => k !== "power" && k !== "current" && typeof first[k] === "number").map((k) => [k, round1(first[k] as number)])),
       sincePrevMin: prevEnd != null ? Math.round((startMs - prevEnd) / 60000) : undefined,
       curve: [], water: { guesses: [] }, barDown: { guesses: [] },
     };
