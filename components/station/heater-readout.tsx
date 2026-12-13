@@ -2,8 +2,8 @@
 
 /**
  * The heater, in the Station's top row while it heats: its power (%), a bar
- * that fills to it with stripes running while it's on, and its current (A)
- * with the watts at the machine's mains voltage. Read only.
+ * that fills to it with stripes running while it's on, and the watts (its
+ * current at the machine's mains voltage). Read only.
  */
 export function HeaterReadout({ power, current, voltage }: { power: number; current?: number; voltage?: number | null }) {
   const on = power > 0.5;
@@ -28,11 +28,7 @@ export function HeaterReadout({ power, current, voltage }: { power: number; curr
             backgroundSize: "20px 100%",
           }} />
       </div>
-      {current != null && (
-        <p className="mt-0.5 truncate text-xs tabular-nums text-[var(--ink)]/70">
-          {current.toFixed(2)} A{watts != null && <> · {watts} W</>}
-        </p>
-      )}
+      {watts != null && <p className="mt-0.5 truncate text-xs tabular-nums text-[var(--ink)]/70">≈ {watts} W</p>}
     </div>
   );
 }

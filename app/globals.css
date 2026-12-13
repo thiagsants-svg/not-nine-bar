@@ -141,3 +141,11 @@
     to { transform: scale(3); opacity: 0; }
   }
 }
+
+/* Station: the heater's current running along a wave (its speed set inline) */
+@theme {
+  --animate-current-flow: current-flow 1s linear infinite;
+  @keyframes current-flow {
+    to { stroke-dashoffset: -24; }
+  }
+}

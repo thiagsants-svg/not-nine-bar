@@ -35,6 +35,7 @@ import { SlideToStart } from "@/components/slide-to-start";
 import { MachineNotice } from "@/components/machine-notice";
 import { RecentShots } from "@/components/recent-shots";
 import { RecipePanel } from "@/components/station/recipe-panel";
+import { CurrentReadout } from "@/components/station/current-readout";
 import { HeaterReadout } from "@/components/station/heater-readout";
 import { Readout, SmallButton } from "@/components/station/readout";
 import { StationHeader } from "@/components/station/station-header";
@@ -548,7 +549,11 @@ export default function StationPage() {
               ? <HeaterReadout power={power} current={lastHeat?.current} voltage={demoHeat ? 240 : voltage} />
               : <Readout label="Time" value={brewing || data.length ? fmtClock(elapsed) : "—"} unit="" color="var(--ink)" />;
           })()}
-          {/* Weight with the cup filling beside it (like the pressure dial), and the flow into the cup */}
+          {/* While it heats: the heater's current in the Weight spot (the weight is back once it's ready, for the tare) */}
+          {!brewing && !data.length && (heating || demoHeat) && typeof heatSamples[heatSamples.length - 1]?.current === "number" ? (
+            <CurrentReadout current={heatSamples[heatSamples.length - 1].current as number} />
+          ) : (
+          /* Weight with the cup filling beside it (like the pressure dial), and the flow into the cup */
           <div className="flex h-full min-w-0 items-center justify-between gap-1 border-t-2 border-[var(--ink)] pt-1">
             <div className="min-w-0">
               <p className="text-xs uppercase tracking-wider text-[var(--ink)]/65">
@@ -564,6 +569,7 @@ export default function StationPage() {
             </div>
             {!short && <div className="relative h-[76px] shrink-0 self-end overflow-hidden" style={{ aspectRatio: CUP_ASPECT }}>{glass}</div>}
           </div>
+          )}
           <Readout label="Flow" value={fmt(sensors.flow)} unit="ml/s" color={COLORS.flow} />
           {/* Gauge: temperature while heating, pressure otherwise */}
           {tempView && short ? (
