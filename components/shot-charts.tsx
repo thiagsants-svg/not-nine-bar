@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * Live shot chart for the Station screen, in the style of the official
- * Meticulous app (filled areas, dark panel), condensed into one chart:
- *  - left axis (0–12): pressure (bar), flow (ml/s), cup flow (g/s), the same
+ * Live shot chart for the Station screen, in a clean market-chart style: thin
+ * lines without fills, a faint dotted grid, the main scale on the right, a dot
+ * on the live end of each line, and a crosshair with the values under the finger:
+ *  - right axis (0–12): pressure (bar), flow (ml/s), cup flow (g/s), the same
  *    scale as the Meticulous's own charts
  *  - optional thin line: puck resistance (lib/resistance.ts), on the shot page
- *  - right axis: weight (g), with the recipe's target as a dashed line
+ *  - left axis: weight (g), with the recipe's target as a dashed line
  *  - no temperature line: it drops sharply during extraction (normal, but
  *    unhelpful), so like the official charts it is left out; heating
  *    progress has its own view instead
@@ -21,7 +22,7 @@ import { BAR_DOWN_MARGIN, barDownState, waterLeft, type HeatPool } from "@/lib/h
 import { resistanceOf } from "@/lib/resistance";
 export { BAR_DOWN_MARGIN };
 import {
-  Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, XAxis, YAxis,
+  CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 
 export interface ShotPoint {
@@ -75,18 +76,63 @@ function fmt(v: number | null | undefined, digits = 1): string {
   return v == null || Number.isNaN(v) ? "—" : v.toFixed(digits);
 }
 
-function Gradient({ id, color, opacity = 0.14 }: { id: string; color: string; opacity?: number }) {
-  return (
-    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stopColor={color} stopOpacity={opacity} />
-      <stop offset="100%" stopColor={color} stopOpacity={0.03} />
-    </linearGradient>
-  );
+/** The faint dotted grid, horizontal only */
+const GRID = { vertical: false, stroke: "color-mix(in srgb, var(--ink) 10%, transparent)", strokeDasharray: "1 5" } as const;
+
+/**
+ * A dot on the last point of a line (the value now), with a ring pulsing
+ * around it while the curve is live. Every other point draws nothing.
+ */
+function endDot(color: string, count: number, pulse: boolean) {
+  function EndDot(props: { cx?: number; cy?: number; index?: number }) {
+    const { cx, cy, index } = props;
+    if (index !== count - 1 || cx == null || cy == null || Number.isNaN(cy)) return <g key={`e${index}`} />;
+    return (
+      <g key="end">
+        {pulse && (
+          <circle cx={cx} cy={cy} r={4} fill={color} className="animate-end-pulse"
+            style={{ transformBox: "fill-box", transformOrigin: "center" }} />
+        )}
+        <circle cx={cx} cy={cy} r={4} fill={color} stroke="var(--paper)" strokeWidth={2} />
+      </g>
+    );
+  }
+  return EndDot;
+}
+
+/** The finger's (or mouse's) moment: a thin line down the chart */
+const CURSOR = { stroke: "var(--ink)", strokeOpacity: 0.35, strokeWidth: 1 };
+
+interface ScrubRow { key: string; label: string; unit: string; color: string; digits?: number }
+
+/** The values at the crosshair, in a small card: the time, then each line with its dot */
+function scrubCard(rows: ScrubRow[], time: (t: number) => string) {
+  function ScrubCard({ active, payload, label }: { active?: boolean; payload?: readonly { dataKey?: unknown; value?: unknown }[]; label?: unknown }) {
+    if (!active || !payload?.length) return null;
+    const at = new Map(payload.map((p) => [String(p.dataKey), p.value]));
+    const shown = rows.filter((r) => typeof at.get(r.key) === "number");
+    if (!shown.length) return null;
+    return (
+      <div className="rounded-lg border border-[var(--ink)]/15 bg-[var(--paper)] px-2.5 py-1.5 text-xs shadow-lg">
+        <p className="mb-0.5 font-semibold text-[var(--ink)]/70">{time(Number(label))}</p>
+        {shown.map((r) => (
+          <p key={r.key} className="flex items-center gap-1.5 leading-5">
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: r.color }} />
+            <span className="text-[var(--ink)]/70">{r.label}</span>
+            <span className="ml-auto pl-3 font-bold tabular-nums text-[var(--ink)]">{(at.get(r.key) as number).toFixed(r.digits ?? 1)} {r.unit}</span>
+          </p>
+        ))}
+      </div>
+    );
+  }
+  return ScrubCard;
 }
 
 export function ShotCharts({
-  data, live, targetWeight, placeholder, currentStage, showTemps = false, footer, glass, headerRight,
+  data, live, targetWeight, placeholder, currentStage, showTemps = false, footer, glass, headerRight, pulse = false,
 }: {
+  /** The shot is running: the line ends pulse */
+  pulse?: boolean;
   /** At the right end of the legend row (e.g. the console switch) */
   headerRight?: React.ReactNode;
   /** Shown under the chart while there is shot data (e.g. the running stage) */
@@ -147,8 +193,8 @@ export function ShotCharts({
         ) : (
           <div className="absolute inset-0">
             {glass && (
-              // The plot itself, inside the axes (left 28, right 36 + 4, top 22, time axis 30)
-              <div className="pointer-events-none absolute bottom-[30px] left-[28px] right-[40px] top-[22px]">
+              // The plot itself, inside the axes (weight left 36, scale right 28 + 4, top 22, time axis 30)
+              <div className="pointer-events-none absolute bottom-[30px] left-[36px] right-[32px] top-[22px]">
                 {/* Stands on the time axis. Golden section both ways: as tall as 0.618 of the
                     plot, centered on the line that splits the right 0.618 of its width
                     (0.382 + 0.618 x 0.618 = 0.764), so it sits off the edge, not on it.
@@ -162,14 +208,14 @@ export function ShotCharts({
                 // Two charts, same time axis: the shot on top, temperatures below
                 <div className="absolute inset-0 flex flex-col gap-2">
                   <div className="relative min-h-0 flex-[3]">
-                    <ShotPlot data={data} targetWeight={targetWeight} currentStage={currentStage} />
+                    <ShotPlot data={data} targetWeight={targetWeight} currentStage={currentStage} pulse={pulse} />
                   </div>
                   <div className="relative min-h-0 flex-[2] border-t border-[var(--ink)]/20 pt-1">
                     <TempPlot data={data} currentStage={currentStage} />
                   </div>
                 </div>
               ) : (
-                <ShotPlot data={data} targetWeight={targetWeight} currentStage={currentStage} />
+                <ShotPlot data={data} targetWeight={targetWeight} currentStage={currentStage} pulse={pulse} />
               )}
             </div>
           </div>
@@ -187,8 +233,10 @@ export function ShotCharts({
  * (`linear`) are cheaper than smoothed curves and look the same at ~10 Hz.
  */
 export const ShotPlot = memo(function ShotPlot({
-  data: raw, targetWeight, currentStage, marks = [], resistance = false,
+  data: raw, targetWeight, currentStage, marks = [], resistance = false, pulse = false,
 }: {
+  /** The shot is running: the line ends pulse */
+  pulse?: boolean;
   /** Draw the puck resistance (thin line, its own hidden scale) */
   resistance?: boolean;
   data: ShotPoint[];
@@ -204,23 +252,25 @@ export const ShotPlot = memo(function ShotPlot({
   const weightTop = Math.max(10, Math.ceil((maxWeight * 1.15) / 10) * 10);
   const spans = stageSpans(data);
   const totalT = data.length ? data[data.length - 1].t : 1;
+  const n = data.length;
+  const card = scrubCard([
+    { key: "pressure", label: "Pressure", unit: "bar", color: COLORS.pressure },
+    { key: "flow", label: "Flow", unit: "ml/s", color: COLORS.flow },
+    { key: "grav", label: "In cup", unit: "g/s", color: COLORS.grav },
+    { key: "weight", label: "Weight", unit: "g", color: COLORS.weight },
+  ], (t) => `${(t / 1000).toFixed(1)} s`);
 
   return (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data} margin={{ top: 22, right: 4, bottom: 0, left: 0 }}>
-              <defs>
-                <Gradient id="g-pressure" color={COLORS.pressure} />
-                <Gradient id="g-flow" color={COLORS.flow} />
-                <Gradient id="g-weight" color={COLORS.weight} opacity={0.08} />
-              </defs>
-              <CartesianGrid vertical={false} stroke="color-mix(in srgb, var(--ink) 12%, transparent)" strokeDasharray="2 4" />
+              <CartesianGrid {...GRID} />
               <XAxis dataKey="t" type="number" domain={[0, "dataMax"]}
                 tickFormatter={(v) => `${Math.round(v / 1000)}s`}
                 tick={AXIS_TICK} tickLine={false} axisLine={false} />
-              <YAxis yAxisId="l" domain={[0, 12]} ticks={[0, 2, 4, 6, 8, 10, 12]} width={28}
+              <YAxis yAxisId="l" orientation="right" domain={[0, 12]} ticks={[0, 2, 4, 6, 8, 10, 12]} width={28}
                 tick={AXIS_TICK} tickLine={false} axisLine={false} />
-              <YAxis yAxisId="r" hide domain={[0, resTop]} allowDataOverflow />
-              <YAxis yAxisId="w" orientation="right" domain={[0, weightTop]} width={36}
+              <YAxis yAxisId="r" orientation="right" hide domain={[0, resTop]} allowDataOverflow />
+              <YAxis yAxisId="w" domain={[0, weightTop]} width={36}
                 tick={{ ...AXIS_TICK, fill: COLORS.weight }} tickLine={false} axisLine={false} unit="g" />
 
 
@@ -256,21 +306,21 @@ export const ShotPlot = memo(function ShotPlot({
               {targetWeight != null && (
                 <ReferenceLine yAxisId="w" y={targetWeight} stroke={COLORS.weight} strokeOpacity={0.6} strokeDasharray="6 4" />
               )}
-              <Area yAxisId="w" type="linear" dataKey="weight" stroke={COLORS.weight} strokeWidth={2.5} fill="url(#g-weight)" dot={false} isAnimationActive={false} connectNulls />
-              <Area yAxisId="l" type="linear" dataKey="pressure" stroke={COLORS.pressure} strokeWidth={2.5} fill="url(#g-pressure)" dot={false} isAnimationActive={false} connectNulls />
-              <Area yAxisId="l" type="linear" dataKey="flow" stroke={COLORS.flow} strokeWidth={2.5} fill="url(#g-flow)" dot={false} isAnimationActive={false} connectNulls />
+              <Line yAxisId="w" type="linear" dataKey="weight" stroke={COLORS.weight} strokeWidth={2} dot={endDot(COLORS.weight, n, pulse)} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} connectNulls />
+              <Line yAxisId="l" type="linear" dataKey="pressure" stroke={COLORS.pressure} strokeWidth={2} dot={endDot(COLORS.pressure, n, pulse)} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} connectNulls />
+              <Line yAxisId="l" type="linear" dataKey="flow" stroke={COLORS.flow} strokeWidth={2} dot={endDot(COLORS.flow, n, pulse)} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} connectNulls />
               {/* Stage targets, dotted like the machine's sensor page */}
-              <Line yAxisId="l" type="stepAfter" dataKey="pTarget" stroke={COLORS.pressure} strokeWidth={1.5} strokeOpacity={0.7} strokeDasharray="3 4" dot={false} isAnimationActive={false} />
-              <Line yAxisId="l" type="stepAfter" dataKey="fTarget" stroke={COLORS.flow} strokeWidth={1.5} strokeOpacity={0.7} strokeDasharray="3 4" dot={false} isAnimationActive={false} />
-              <Line yAxisId="l" type="linear" dataKey="grav" stroke={COLORS.grav} strokeWidth={2.5} dot={false} isAnimationActive={false} connectNulls />
+              <Line yAxisId="l" type="stepAfter" dataKey="pTarget" stroke={COLORS.pressure} strokeWidth={1.25} strokeOpacity={0.6} strokeDasharray="2 4" dot={false} activeDot={false} isAnimationActive={false} />
+              <Line yAxisId="l" type="stepAfter" dataKey="fTarget" stroke={COLORS.flow} strokeWidth={1.25} strokeOpacity={0.6} strokeDasharray="2 4" dot={false} activeDot={false} isAnimationActive={false} />
+              <Line yAxisId="l" type="linear" dataKey="grav" stroke={COLORS.grav} strokeWidth={2} dot={endDot(COLORS.grav, n, pulse)} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} connectNulls />
               {resistance && (
-                <Line yAxisId="r" type="linear" dataKey="res" stroke="var(--h4)" strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls={false} />
+                <Line yAxisId="r" type="linear" dataKey="res" stroke="var(--h4)" strokeWidth={1.5} dot={false} activeDot={false} isAnimationActive={false} connectNulls={false} />
               )}
               {marks.map((m) => (
                 <ReferenceLine key={`${m.label}-${m.t}`} yAxisId="l" x={m.t} stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="5 3"
                   label={{ value: m.label, position: "insideBottomLeft", fill: "var(--accent)", fontSize: 12, fontWeight: 700 }} />
               ))}
-
+              <Tooltip cursor={CURSOR} content={card} isAnimationActive={false} />
             </ComposedChart>
           </ResponsiveContainer>
   );
@@ -299,12 +349,12 @@ const TempPlot = memo(function TempPlot({ data, currentStage }: { data: ShotPoin
 
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <ComposedChart data={data} margin={{ top: 4, right: 40, bottom: 0, left: 0 }}>
-        <CartesianGrid vertical={false} stroke="color-mix(in srgb, var(--ink) 12%, transparent)" strokeDasharray="2 4" />
+      <ComposedChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 36 }}>
+        <CartesianGrid {...GRID} />
         <XAxis dataKey="t" type="number" domain={[0, "dataMax"]}
           tickFormatter={(v) => `${Math.round(v / 1000)}s`}
           tick={AXIS_TICK} tickLine={false} axisLine={false} />
-        <YAxis domain={[lo, hi]} allowDecimals={false} width={28} unit="°"
+        <YAxis orientation="right" domain={[lo, hi]} allowDecimals={false} width={28} unit="°"
           tick={{ ...AXIS_TICK, fill: COLORS.temp }} tickLine={false} axisLine={false} />
         {spans.map((sp, i) => {
           const isCurrent = currentStage != null && i === spans.length - 1 && sp.name === currentStage;
@@ -389,6 +439,11 @@ export const HeatingProgress = memo(function HeatingProgress({
     .filter((v): v is number => typeof v === "number");
   const lo = Math.floor(Math.min(...values, current ?? Infinity) - 2);
   const hi = Math.ceil(Math.max(...values, target ?? 0, current ?? 0) + 2);
+  const n = samples.length;
+  const card = scrubCard(
+    [{ key: "temp", label: TEMP_LABEL, unit: "°C", color: "var(--heat)" }, ...others.map((s) => ({ key: s.key, label: s.label, unit: "°C", color: s.color }))],
+    (t) => clock ? new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : `${Math.round(t)} s`,
+  );
 
   return (
     <div className="flex h-full w-full flex-col gap-2 p-1">
@@ -432,24 +487,25 @@ export const HeatingProgress = memo(function HeatingProgress({
         {samples.length > 1 && (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={samples} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-              <defs><Gradient id="g-heat" color="var(--heat)" opacity={0.3} /></defs>
-              <CartesianGrid vertical={false} stroke="color-mix(in srgb, var(--ink) 12%, transparent)" strokeDasharray="2 4" />
+              <CartesianGrid {...GRID} />
               <XAxis dataKey="t" type="number" domain={clock ? ["dataMin", "dataMax"] : [0, "dataMax"]}
                 tickFormatter={(v) => clock
                   ? new Date(v * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                   : `${Math.round(v)}s`}
                 tick={AXIS_TICK} tickLine={false} axisLine={false} minTickGap={40} />
-              <YAxis domain={[lo, hi]} width={34} tick={AXIS_TICK} tickLine={false} axisLine={false} unit="°" />
+              <YAxis orientation="right" domain={[lo, hi]} width={34} tick={AXIS_TICK} tickLine={false} axisLine={false} unit="°" />
               {target != null && (
-                <ReferenceLine y={target} stroke="var(--ink)" strokeDasharray="6 4" strokeOpacity={0.8}
-                  label={{ value: `${target} °C`, position: "insideTopRight", fill: "var(--ink)", fontSize: 12 }} />
+                <ReferenceLine y={target} stroke="var(--ink)" strokeDasharray="2 4" strokeOpacity={0.6}
+                  label={{ value: `${target} °C`, position: "insideTopLeft", fill: "var(--ink)", fillOpacity: 0.7, fontSize: 12 }} />
               )}
               {others.map((s) => (
-                <Line key={s.key} type="monotone" dataKey={s.key} stroke={s.color} strokeWidth={s.key === "barDown" ? 2.5 : 1.5}
-                  strokeOpacity={0.85} dot={false} isAnimationActive={false} connectNulls />
+                <Line key={s.key} type="monotone" dataKey={s.key} stroke={s.color} strokeWidth={s.key === "barDown" ? 2 : 1.25}
+                  strokeOpacity={s.key === "barDown" ? 1 : 0.8} dot={s.key === "barDown" ? endDot(s.color, n, true) : false}
+                  activeDot={{ r: 3.5, strokeWidth: 0 }} isAnimationActive={false} connectNulls />
               ))}
-              <Area type="monotone" dataKey="temp" stroke="var(--heat)" strokeWidth={3} fill="url(#g-heat)"
-                baseValue={lo} dot={false} isAnimationActive={false} />
+              <Line type="monotone" dataKey="temp" stroke="var(--heat)" strokeWidth={2.5} dot={endDot("var(--heat)", n, true)}
+                activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} />
+              <Tooltip cursor={CURSOR} content={card} isAnimationActive={false} />
             </ComposedChart>
           </ResponsiveContainer>
         )}

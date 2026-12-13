@@ -581,6 +581,7 @@ export default function StationPage() {
           <ShotCharts
             data={demoHeat ? [] : data}
             targetWeight={targetWeight}
+            pulse={brewing || demoPour !== null}
             // No temperatures on the shot chart: the sensors read the emptying chamber, not the water at the puck
             showTemps={false}
             footer={(() => {
