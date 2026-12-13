@@ -403,7 +403,14 @@ export const HEAT_SENSORS: { key: keyof HeatPoint; label: string; color: string 
  */
 export const HeatingProgress = memo(function HeatingProgress({
   samples, target, current, title = "Heating", titleColor = "var(--heat)", hint = "Prep the puck and cup", clock = false, side = null, pool = null,
+  storedHeat = false,
 }: {
+  /**
+   * The firmware heats with stored heat (the group runs past the target on
+   * purpose): the Bar down is no ready signal, so instead of its bar every
+   * thermometer shows its reading. Older firmware keeps the Bar down bar.
+   */
+  storedHeat?: boolean;
   /** Past heatings the forecast learns from (lib/heat-log.ts); without them, from how fast it climbs */
   pool?: HeatPool | null;
   samples: HeatPoint[];
@@ -425,7 +432,7 @@ export const HeatingProgress = memo(function HeatingProgress({
   }, []);
   const present = HEAT_SENSORS.filter((s) => samples.some((p) => typeof p[s.key] === "number"));
   // The water and the Bar down (closest to the puck, often the last to arrive) decide; the rest on demand
-  const shown = allSensors ? present : present.filter((s) => s.key === "temp" || s.key === "barDown");
+  const shown = allSensors || storedHeat ? present : present.filter((s) => s.key === "temp" || s.key === "barDown");
   const others = shown.filter((s) => s.key !== "temp");
   const waterSecs = waterLeft(samples, target, current, pool);
   const waterReady = waterSecs === 0;
@@ -454,7 +461,7 @@ export const HeatingProgress = memo(function HeatingProgress({
         <div className="flex flex-col gap-2">
           <HeatBar label="Water" value={current} start={typeof first?.temp === "number" ? first.temp : null} goal={target}
             ready={waterReady} note={waterAbove ? "above, settling" : waterReady ? "ready" : waterSecs != null ? minutes(waterSecs) : null} />
-          {bd && bdGoal != null && (
+          {!storedHeat && bd && bdGoal != null && (
             <HeatBar label="Bar down" value={bd.barDown} start={typeof first?.barDown === "number" ? first.barDown : null} goal={bdGoal}
               ready={bd.kind === "ready" || bd.kind === "settled"}
               note={bd.kind === "ready" ? "ready" : bd.kind === "settled" ? "settled: ready" : bd.kind === "flat" ? "not climbing yet" : minutes(bd.left)} />
@@ -463,8 +470,30 @@ export const HeatingProgress = memo(function HeatingProgress({
       ) : (
         <p className="text-6xl font-extrabold tracking-tighter text-[var(--ink)]">{current != null ? current.toFixed(1) : "—"}<span className="ml-2 text-2xl text-[var(--ink)]/65">°C</span></p>
       ));
+        // Stored-heat firmware: every thermometer with its reading (and how far from the target), as the legend
+        const last = samples[samples.length - 1];
+        const panel = (
+          <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 sm:grid-cols-6">
+            {present.filter((s) => s.key !== "temp").map((s) => {
+              const v = last?.[s.key];
+              const ext = s.key === "ext1" || s.key === "ext2";
+              const d = typeof v === "number" && target != null && !ext ? v - target : null;
+              return (
+                <div key={s.key} className="min-w-0 border-t border-[var(--ink)]/15 pt-1">
+                  <p className="flex items-center gap-1.5 truncate text-xs text-[var(--ink)]/65">
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />{s.label}
+                  </p>
+                  <p className="text-lg font-extrabold tabular-nums leading-tight">
+                    {typeof v === "number" ? v.toFixed(1) : "—"}<span className="ml-0.5 text-xs font-medium text-[var(--ink)]/60">°C</span>
+                    {d != null && <span className="ml-1.5 text-xs font-semibold text-[var(--ink)]/60">{d >= 0 ? "+" : "−"}{Math.abs(d).toFixed(1)}</span>}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        );
         // Legend, and the switch for the other group sensors
-        const legend = (
+        const legend = storedHeat ? (present.length > 1 ? panel : null) : (
       present.length > 1 ? <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {shown.map((s) => (
           <span key={s.key} className="inline-flex items-baseline gap-1.5 text-sm">
