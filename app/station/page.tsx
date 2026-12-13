@@ -539,7 +539,13 @@ export default function StationPage() {
       <div className="grid min-h-0 flex-1 gap-2 sm:gap-2.5 grid-rows-[auto_minmax(0,1fr)_auto] landscape:grid-rows-[auto_minmax(0,1fr)] landscape:grid-cols-[minmax(0,1fr)_minmax(280px,31%)]">
         {/* Readouts */}
         <div ref={readoutsRef} className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.35fr)_minmax(0,0.8fr)_minmax(0,1.3fr)] gap-2 landscape:col-start-1">
-          <Readout label="Time" value={brewing || data.length ? fmtClock(elapsed) : "—"} unit="" color="var(--ink)" />
+          {/* While heating, before a shot: the heater's power in the Time spot (it shows no time yet) */}
+          {(() => {
+            const power = heatSamples[heatSamples.length - 1]?.power;
+            return !brewing && !data.length && tempView && typeof power === "number"
+              ? <Readout label="Heater" value={String(Math.round(power))} unit="%" color="var(--heat)" />
+              : <Readout label="Time" value={brewing || data.length ? fmtClock(elapsed) : "—"} unit="" color="var(--ink)" />;
+          })()}
           {/* Weight with the cup filling beside it (like the pressure dial), and the flow into the cup */}
           <div className="flex h-full min-w-0 items-center justify-between gap-1 border-t-2 border-[var(--ink)] pt-1">
             <div className="min-w-0">

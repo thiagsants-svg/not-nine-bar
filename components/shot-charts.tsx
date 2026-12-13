@@ -18,7 +18,7 @@ import { memo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeatBar } from "@/components/station/heat-bar";
 import { TEMP_LABEL } from "@/lib/station/readings";
-import { BAR_DOWN_MARGIN, barDownState, waterLeft, type HeatPool } from "@/lib/heat-log";
+import { BAR_DOWN_MARGIN, barDownState, heaterCutAt, waterLeft, type HeatPool } from "@/lib/heat-log";
 import { resistanceOf } from "@/lib/resistance";
 export { BAR_DOWN_MARGIN };
 import {
@@ -384,6 +384,8 @@ export interface HeatPoint {
   barDown?: number;
   ext1?: number;
   ext2?: number;
+  /** The heater's power, 0–100 % (not a thermometer: never drawn as a line) */
+  power?: number;
 }
 
 /** Group sensors, named like the machine's own Sensors page. */
@@ -447,6 +449,8 @@ export const HeatingProgress = memo(function HeatingProgress({
   const lo = Math.floor(Math.min(...values, current ?? Infinity) - 2);
   const hi = Math.ceil(Math.max(...values, target ?? 0, current ?? 0) + 2);
   const n = samples.length;
+  /** When the heater backed off full power: a line on the chart */
+  const cut = heaterCutAt(samples);
   const card = scrubCard(
     [{ key: "temp", label: TEMP_LABEL, unit: "°C", color: "var(--heat)" }, ...others.map((s) => ({ key: s.key, label: s.label, unit: "°C", color: s.color }))],
     (t) => clock ? new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : `${Math.round(t)} s`,
@@ -526,6 +530,10 @@ export const HeatingProgress = memo(function HeatingProgress({
               {target != null && (
                 <ReferenceLine y={target} stroke="var(--ink)" strokeDasharray="2 4" strokeOpacity={0.6}
                   label={{ value: `${target} °C`, position: "insideTopLeft", fill: "var(--ink)", fillOpacity: 0.7, fontSize: 12 }} />
+              )}
+              {cut != null && (
+                <ReferenceLine x={cut} stroke="var(--heat)" strokeDasharray="4 3" strokeOpacity={0.8}
+                  label={{ value: "heater cut", position: "insideTopRight", fill: "var(--heat)", fontSize: 12 }} />
               )}
               {others.map((s) => (
                 <Line key={s.key} type="monotone" dataKey={s.key} stroke={s.color} strokeWidth={s.key === "barDown" ? 2 : 1.25}

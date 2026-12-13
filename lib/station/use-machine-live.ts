@@ -17,7 +17,7 @@ import { connectSocket, disconnectSocket, refreshNow } from "@/lib/machine-socke
 import { executeAction, type MachineNotification } from "@/lib/machine-api";
 import { getSavedIp } from "@/lib/connection-store";
 import { isClickToStart, isExtracting, isHeating, isIdle, isPurging, isWaitingForWater } from "@/lib/brew-state";
-import { explainError, gravFlow, groupTempsFor } from "@/lib/station/format";
+import { explainError, gravFlow, groupTempsFor, heaterPowerFor } from "@/lib/station/format";
 import { readingsOf } from "@/lib/station/readings";
 import type { ActionType, LiveStatus, LiveTemperatures } from "@/lib/types";
 
@@ -146,7 +146,7 @@ export function useMachineLive({
         // Every thermometer, one point per second
         if (r.temp != null) {
           const temp = r.temp;
-          const reading = { temp, ...groupTempsFor(groupTempsRef.current) };
+          const reading = { temp, ...groupTempsFor(groupTempsRef.current), power: heaterPowerFor(groupTempsRef.current) };
           // Curve for the whole pre-shot session (heating view)
           if (preShotRef.current) {
             if (heatStartRef.current == null) { heatStartRef.current = now; heatRef.current = []; setHeatSamples([]); }

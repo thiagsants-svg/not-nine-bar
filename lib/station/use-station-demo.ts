@@ -40,6 +40,8 @@ export function applyDemo(demoParam: string | null, s: {
       return {
         t: i * 2, temp: 40 + 45 * k, barUp: 39 + 50 * k, barMidUp: 39 + 47 * k,
         barMidDown: 40 + 42 * k, barDown: 41 + 36 * k, ext1: 39 + 30 * k, ext2: 39 + 28 * k,
+        // Full power, then it backs off near the end
+        power: i < 75 ? 100 : 24,
       };
     }));
     s.setSetTemp(94);
