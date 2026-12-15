@@ -479,19 +479,19 @@ export const HeatingProgress = memo(function HeatingProgress({
         // Stored-heat firmware: every thermometer with its reading (and how far from the target), as the legend
         const last = samples[samples.length - 1];
         const panel = (
-          <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 sm:grid-cols-6">
+          <div className="grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-6">
             {present.filter((s) => s.key !== "temp").map((s) => {
               const v = last?.[s.key];
               const ext = s.key === "ext1" || s.key === "ext2";
               const d = typeof v === "number" && target != null && !ext ? v - target : null;
               return (
-                <div key={s.key} className="min-w-0 border-t border-[var(--ink)]/15 pt-1">
-                  <p className="flex items-center gap-1.5 truncate text-xs text-[var(--ink)]/65">
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />{s.label}
+                <div key={s.key} className="min-w-0 border-t border-[var(--ink)]/20 pt-1">
+                  <p className="flex items-center gap-1.5 truncate text-sm font-medium text-[var(--ink)]/85">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />{s.label}
                   </p>
-                  <p className="text-lg font-extrabold tabular-nums leading-tight">
-                    {typeof v === "number" ? v.toFixed(1) : "—"}<span className="ml-0.5 text-xs font-medium text-[var(--ink)]/60">°C</span>
-                    {d != null && <span className="ml-1.5 text-xs font-semibold text-[var(--ink)]/60">{d >= 0 ? "+" : "−"}{Math.abs(d).toFixed(1)}</span>}
+                  <p className="whitespace-nowrap text-2xl font-extrabold tabular-nums leading-tight text-[var(--ink)]">
+                    {typeof v === "number" ? v.toFixed(1) : "—"}<span className="ml-0.5 text-sm font-medium text-[var(--ink)]/70">°C</span>
+                    {d != null && <span className="ml-1.5 text-base font-bold text-[var(--ink)]/80">{d >= 0 ? "+" : "−"}{Math.abs(d).toFixed(1)}</span>}
                   </p>
                 </div>
               );
