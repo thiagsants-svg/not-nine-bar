@@ -5,8 +5,8 @@
  *
  * Protocols ported from esp-arduino-ble-scales (MIT, © kstam and the
  * GaggiMate contributors, github.com/gaggimate/esp-arduino-ble-scales) and
- * BOOKOO's open protocol (github.com/BooKooCode/OpenSource). Not tested with
- * a real scale yet.
+ * BOOKOO's open protocol (github.com/BooKooCode/OpenSource). Tested with a
+ * Timemore Basic 3 Link (Dot driver); the others not with a real scale yet.
  *
  * - BOOKOO (Themis, Mini): service 0FFE, weight notified on FF11 in 20-byte
  *   frames. Streams once subscribed: nothing is written to it.

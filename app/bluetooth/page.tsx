@@ -206,7 +206,7 @@ function ScaleCard() {
       </div>
       {bt && (
         <>
-          <p className="mt-3 text-sm">Works with {Object.values(SCALE_NAMES).join(", ")}. <b>Not tested with a real scale yet</b>: if yours doesn&apos;t read, tell us on Discord.</p>
+          <p className="mt-3 text-sm">Works with {Object.values(SCALE_NAMES).join(", ")}. Tested with a Timemore Basic 3 Link; the others aren&apos;t yet: if yours doesn&apos;t read, tell us on Discord. Close the scale&apos;s own app first: a scale takes one connection at a time.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button className={btn} disabled={st.state === "connecting"} onClick={() => connectScale()}>{st.state === "connecting" ? "Connecting…" : "Connect"}</button>
             <button className={btn} onClick={() => disconnectScale()}>Disconnect</button>
