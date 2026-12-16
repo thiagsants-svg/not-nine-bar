@@ -18,11 +18,11 @@ import { memo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeatBar } from "@/components/station/heat-bar";
 import { TEMP_LABEL } from "@/lib/station/readings";
-import { BAR_DOWN_MARGIN, barDownState, heaterEvents, waterLeft, type HeatPool } from "@/lib/heat-log";
+import { BAR_DOWN_MARGIN, barDownState, heaterEnergyWh, heaterSpans, waterLeft, type HeatPool } from "@/lib/heat-log";
 import { resistanceOf } from "@/lib/resistance";
 export { BAR_DOWN_MARGIN };
 import {
-  Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 
 export interface ShotPoint {
@@ -407,8 +407,10 @@ export const HEAT_SENSORS: { key: keyof HeatPoint; label: string; color: string 
  */
 export const HeatingProgress = memo(function HeatingProgress({
   samples, target, current, title = "Heating", titleColor = "var(--heat)", hint = "Prep the puck and cup", clock = false, side = null, pool = null,
-  storedHeat = false,
+  storedHeat = false, voltage = null,
 }: {
+  /** The machine's mains voltage, for the energy the heater used (current × voltage) */
+  voltage?: number | null;
   /**
    * The firmware heats with stored heat (the group runs past the target on
    * purpose): the Bar down is no ready signal, so instead of its bar every
@@ -451,21 +453,33 @@ export const HeatingProgress = memo(function HeatingProgress({
   const lo = Math.floor(Math.min(...values, current ?? Infinity) - 2);
   const hi = Math.ceil(Math.max(...values, target ?? 0, current ?? 0) + 2);
   const n = samples.length;
-  /** When the heater backed off full power and when it went back to it: lines on both charts */
-  const heaterAt = heaterEvents(samples);
+  /** Where the heater ran at full power or partly: shading behind the curves */
+  const spans = heaterSpans(samples);
   const hasPower = samples.some((p) => typeof p.power === "number");
+  const energy = heaterEnergyWh(samples, voltage);
   const xTick = (v: number) => clock
     ? new Date(v * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     : `${Math.round(v)}s`;
   const xDomain: [number | string, string] = clock ? ["dataMin", "dataMax"] : [0, "dataMax"];
   const card = scrubCard(
-    [{ key: "temp", label: TEMP_LABEL, unit: "°C", color: "var(--heat)" }, ...others.map((s) => ({ key: s.key, label: s.label, unit: "°C", color: s.color }))],
+    [{ key: "temp", label: TEMP_LABEL, unit: "°C", color: "var(--heat)" }, ...others.map((s) => ({ key: s.key, label: s.label, unit: "°C", color: s.color })),
+      { key: "power", label: "Heater", unit: "%", color: "var(--heat)", digits: 0 }],
     (t) => clock ? new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : `${Math.round(t)} s`,
   );
 
   return (
     <div className="flex h-full w-full flex-col gap-2 p-1">
-      <p className="text-sm font-medium uppercase tracking-wider" style={{ color: titleColor }}>{title}</p>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <p className="text-sm font-medium uppercase tracking-wider" style={{ color: titleColor }}>{title}</p>
+        {/* What the shading means, and what the heater has used so far */}
+        {hasPower && (
+          <p className="ml-auto flex items-center gap-x-2.5 text-xs text-[var(--ink)]/70">
+            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-3 rounded-sm bg-[var(--heat)] opacity-35" />heater 100%</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-3 rounded-sm bg-[var(--heat)] opacity-15" />partial</span>
+            {energy != null && <span className="font-semibold tabular-nums text-[var(--ink)]/85">{energy < 10 ? energy.toFixed(1) : Math.round(energy)} Wh used</span>}
+          </p>
+        )}
+      </div>
       {/* Water and group on their way, how long is left from how fast each has been climbing */}
       {(() => {
         const bars = (target != null ? (
@@ -526,19 +540,21 @@ export const HeatingProgress = memo(function HeatingProgress({
       <div className="relative min-h-0 flex-1">
         {samples.length > 1 && (
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={samples} syncId="heating" margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <ComposedChart data={samples} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid {...GRID} />
               <XAxis dataKey="t" type="number" domain={xDomain} tickFormatter={xTick}
-                tick={AXIS_TICK} tickLine={false} axisLine={false} minTickGap={40} hide={hasPower} />
+                tick={AXIS_TICK} tickLine={false} axisLine={false} minTickGap={40} />
               <YAxis orientation="right" domain={[lo, hi]} width={34} tick={AXIS_TICK} tickLine={false} axisLine={false} unit="°" />
+              {/* The heater's power isn't drawn as a line: an unseen scale only so the scrub card can read it */}
+              {hasPower && <YAxis yAxisId="power" domain={[0, 100]} hide />}
+              {spans.map((sp) => (
+                <ReferenceArea key={`${sp.level}${sp.from}`} x1={sp.from} x2={sp.to} y1={lo} y2={hi} fill="var(--heat)"
+                  fillOpacity={sp.level === "full" ? 0.16 : 0.06} strokeOpacity={0} ifOverflow="hidden" />
+              ))}
               {target != null && (
                 <ReferenceLine y={target} stroke="var(--ink)" strokeDasharray="2 4" strokeOpacity={0.6}
                   label={{ value: `${target} °C`, position: "insideTopLeft", fill: "var(--ink)", fillOpacity: 0.7, fontSize: 12 }} />
               )}
-              {heaterAt.map((e) => (
-                <ReferenceLine key={`${e.kind}${e.t}`} x={e.t} stroke="var(--heat)" strokeDasharray={e.kind === "cut" ? "4 3" : "1 3"} strokeOpacity={0.8}
-                  label={{ value: e.kind === "cut" ? "heater cut" : "heater on", position: "insideTopRight", fill: "var(--heat)", fontSize: 12 }} />
-              ))}
               {others.map((s) => (
                 <Line key={s.key} type="monotone" dataKey={s.key} stroke={s.color} strokeWidth={s.key === "barDown" ? 2 : 1.25}
                   strokeOpacity={s.key === "barDown" ? 1 : 0.8} dot={s.key === "barDown" ? endDot(s.color, n, true) : false}
@@ -546,32 +562,12 @@ export const HeatingProgress = memo(function HeatingProgress({
               ))}
               <Line type="monotone" dataKey="temp" stroke="var(--heat)" strokeWidth={2.5} dot={endDot("var(--heat)", n, true)}
                 activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} />
+              {hasPower && <Line yAxisId="power" dataKey="power" stroke="none" dot={false} activeDot={false} isAnimationActive={false} legendType="none" />}
               <Tooltip cursor={CURSOR} content={card} isAnimationActive={false} />
             </ComposedChart>
           </ResponsiveContainer>
         )}
       </div>
-      {/* The heater's power under the curves, on its own 0–100 % scale and the same time axis */}
-      {hasPower && samples.length > 1 && (
-        <div className="relative h-16 shrink-0">
-          <span className="pointer-events-none absolute left-1 top-0 z-10 text-xs font-medium text-[var(--ink)]/70">Heater %</span>
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={samples} syncId="heating" margin={{ top: 14, right: 8, bottom: 0, left: 0 }}>
-              <CartesianGrid {...GRID} />
-              <XAxis dataKey="t" type="number" domain={xDomain} tickFormatter={xTick}
-                tick={AXIS_TICK} tickLine={false} axisLine={false} minTickGap={40} />
-              <YAxis orientation="right" domain={[0, 100]} ticks={[0, 100]} width={34} tick={AXIS_TICK} tickLine={false} axisLine={false} />
-              {heaterAt.map((e) => (
-                <ReferenceLine key={`${e.kind}${e.t}`} x={e.t} stroke="var(--heat)" strokeDasharray={e.kind === "cut" ? "4 3" : "1 3"} strokeOpacity={0.8} />
-              ))}
-              <Area type="stepAfter" dataKey="power" stroke="var(--heat)" strokeWidth={1.5} fill="var(--heat)" fillOpacity={0.25}
-                dot={false} activeDot={{ r: 3, strokeWidth: 0 }} isAnimationActive={false} connectNulls />
-              <Tooltip cursor={CURSOR} isAnimationActive={false}
-                content={scrubCard([{ key: "power", label: "Heater", unit: "%", color: "var(--heat)", digits: 0 }], xTick)} />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
-      )}
       {hint && <p className="text-center text-base text-[var(--ink)]/65">{hint}</p>}
     </div>
   );

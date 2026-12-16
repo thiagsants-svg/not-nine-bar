@@ -23,24 +23,44 @@ export interface HeatSample {
   current?: number;
 }
 
-export type HeaterEvent = { t: number; kind: "cut" | "on" };
+export type HeaterSpan = { from: number; to: number; level: "full" | "part" };
+/** Readings further apart than this (s) leave a gap: the page wasn't watching */
+const SPAN_GAP = 15;
 
 /**
- * When the heater cut back from full power and when it came back to it: the
- * machine heats at 100 %, backs off near the target, and may go back to full
- * power later (e.g. water poured in hot, then cooling). Hysteresis keeps a
- * reading hovering around one threshold from counting twice.
+ * Stretches where the heater ran at full power (≥ 90 %) or partly (above 0),
+ * for shading the heating chart. A stretch ends at the next reading, so it
+ * covers the time until the power changed.
  */
-export function heaterEvents(samples: HeatSample[]): HeaterEvent[] {
-  const out: HeaterEvent[] = [];
-  let full: boolean | null = null;
-  for (const p of samples) {
-    if (typeof p.power !== "number") continue;
-    if (full === null) { full = p.power >= 99; continue; }
-    if (!full && p.power >= 99) { full = true; out.push({ t: p.t, kind: "on" }); }
-    else if (full && p.power < 90) { full = false; out.push({ t: p.t, kind: "cut" }); }
+export function heaterSpans(samples: HeatSample[]): HeaterSpan[] {
+  const out: HeaterSpan[] = [];
+  const pts = samples.filter((p) => typeof p.power === "number");
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (b.t - a.t > SPAN_GAP) continue;
+    const level = a.power! >= 90 ? "full" : a.power! > 0.5 ? "part" : null;
+    if (!level) continue;
+    const last = out[out.length - 1];
+    if (last && last.level === level && last.to === a.t) last.to = b.t;
+    else out.push({ from: a.t, to: b.t, level });
   }
   return out;
+}
+
+/**
+ * Energy the heater used so far (Wh): its current × the mains voltage over
+ * time. Gaps (the page not watching) count nothing. Null without current readings.
+ */
+export function heaterEnergyWh(samples: HeatSample[], voltage: number | null | undefined): number | null {
+  if (!voltage) return null;
+  const pts = samples.filter((p) => typeof p.current === "number");
+  if (pts.length < 2) return null;
+  let joules = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const dt = pts[i + 1].t - pts[i].t;
+    if (dt > 0 && dt <= SPAN_GAP) joules += pts[i].current! * voltage * dt;
+  }
+  return joules / 3600;
 }
 
 /** The curve's columns, in the order kept in the log */

@@ -642,6 +642,7 @@ export default function StationPage() {
               tempView && !peeking ? (
                 <HeatingProgress
                   storedHeat={storedHeat}
+                  voltage={demoHeat ? 240 : voltage}
                   title={needsWater ? "Add water" : waiting ? (isPurgeWait(status) ? "Ready to purge" : "Ready to brew") : "Heating"}
                   titleColor={needsWater ? "var(--water)" : waiting ? "var(--accent)" : "var(--heat)"}
                   hint={needsWater ? "Pour the water, then tap Water added"

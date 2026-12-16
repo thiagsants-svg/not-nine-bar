@@ -1,24 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { heaterEvents } from "../heat-log";
+import { heaterEnergyWh, heaterSpans } from "../heat-log";
 
 const at = (...power: number[]) => power.map((w, i) => ({ t: i * 5, temp: 50, power: w }));
 
-describe("heaterEvents", () => {
-  it("finds when the heater backs off full power", () => {
-    expect(heaterEvents(at(100, 100, 24))).toEqual([{ t: 10, kind: "cut" }]);
-  });
-  it("and when it comes back to full power, and cuts again", () => {
-    expect(heaterEvents(at(100, 0, 0, 100, 100, 13))).toEqual([
-      { t: 5, kind: "cut" }, { t: 15, kind: "on" }, { t: 25, kind: "cut" },
+describe("heaterSpans", () => {
+  it("full power, then off, then full again, then holding", () => {
+    expect(heaterSpans(at(100, 100, 0, 0, 100, 13, 13))).toEqual([
+      { from: 0, to: 10, level: "full" }, { from: 20, to: 25, level: "full" }, { from: 25, to: 30, level: "part" },
     ]);
   });
-  it("a heater that starts off and then goes to full power is an 'on'", () => {
-    expect(heaterEvents(at(0, 0, 100))).toEqual([{ t: 10, kind: "on" }]);
-  });
-  it("doesn't count readings that hover near full power twice", () => {
-    expect(heaterEvents(at(100, 95, 100, 92, 100))).toEqual([]);
+  it("a gap in the readings breaks a stretch", () => {
+    expect(heaterSpans([{ t: 0, temp: 1, power: 100 }, { t: 5, temp: 1, power: 100 }, { t: 60, temp: 1, power: 100 }, { t: 65, temp: 1, power: 100 }]))
+      .toEqual([{ from: 0, to: 5, level: "full" }, { from: 60, to: 65, level: "full" }]);
   });
   it("is empty without power readings", () => {
-    expect(heaterEvents([{ t: 0, temp: 40 }, { t: 5, temp: 60 }])).toEqual([]);
+    expect(heaterSpans([{ t: 0, temp: 40 }, { t: 5, temp: 60 }])).toEqual([]);
+  });
+});
+
+describe("heaterEnergyWh", () => {
+  it("current × voltage over time", () => {
+    // 3.75 A × 240 V = 900 W for 60 s = 15 Wh
+    const s = Array.from({ length: 13 }, (_, i) => ({ t: i * 5, temp: 50, current: 3.75 }));
+    expect(heaterEnergyWh(s, 240)).toBeCloseTo(15);
+  });
+  it("skips gaps and needs the voltage", () => {
+    const s = [{ t: 0, temp: 1, current: 3.75 }, { t: 100, temp: 1, current: 3.75 }, { t: 104, temp: 1, current: 3.75 }];
+    expect(heaterEnergyWh(s, 240)).toBeCloseTo(1);
+    expect(heaterEnergyWh(s, null)).toBeNull();
   });
 });
