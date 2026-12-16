@@ -30,3 +30,25 @@ describe("heaterEnergyWh", () => {
     expect(heaterEnergyWh(s, null)).toBeNull();
   });
 });
+
+describe("heatingSummary", () => {
+  it("reads water, time, energy and full-power stretches from a logged heating", async () => {
+    const { heatingSummary } = await import("../heat-log");
+    // [t, temp, barUp, barMidUp, barMidDown, barDown, ext1, ext2, power, current]
+    const row = (t: number, power: number, current: number) => [t, 60, null, null, null, null, null, null, power, current];
+    const curve = [row(0, 100, 3.75), row(5, 100, 3.75), row(10, 0, 0), row(15, 100, 3.75), row(20, 13, 0.5), row(25, 13, 0.5)];
+    const s = heatingSummary({
+      start: 1, target: 92, startTemp: 30, voltage: 240, curve,
+      water: { guesses: [], readyAt: 300, kind: "cold", tubeMinAfter: 24 }, barDown: { guesses: [] },
+    });
+    expect(s).toMatchObject({ kind: "cold", waterIn: 24, readySec: 300, fullRuns: 2 });
+    // 900 W × 15 s + 120 W × 5 s (the last reading ends the curve) = 14100 J = 3.9 Wh
+    expect(s.energyWh).toBeCloseTo(3.9, 1);
+  });
+  it("older heatings without the heater's readings say nothing about it", async () => {
+    const { heatingSummary } = await import("../heat-log");
+    const s = heatingSummary({ start: 1, target: 92, startTemp: 30, curve: [[0, 30], [5, 35]], water: { guesses: [] }, barDown: { guesses: [] } });
+    expect(s.energyWh).toBeNull();
+    expect(s.fullRuns).toBeNull();
+  });
+});

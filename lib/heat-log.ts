@@ -515,3 +515,37 @@ export function waterKind(r: HeatRun): "hot" | "cold" | "unknown" {
   if (early.some((row) => (row[0] ?? 0) >= 40) && rise < 8) return "cold";
   return "unknown";
 }
+
+/** One heating at a glance, for the Stats history */
+export interface HeatingSummary {
+  start: number;
+  firmware?: string;
+  kind: "hot" | "cold" | "unknown";
+  /** Water temperature once poured (the tube's lowest just after), else where the tube started (°C) */
+  waterIn: number;
+  target: number;
+  /** Seconds from the start until the water was at temperature, if it got there while watched */
+  readySec: number | null;
+  /** Energy the heater used over the logged curve (Wh); null on runs logged before the heater was */
+  energyWh: number | null;
+  /** Stretches at full power; more than one means it cut and went back to full power */
+  fullRuns: number | null;
+}
+
+export function heatingSummary(r: HeatRun): HeatingSummary {
+  const iPower = 1 + CURVE_COLS.indexOf("power"), iCurrent = 1 + CURVE_COLS.indexOf("current");
+  const rows: HeatSample[] = (r.curve ?? []).map((row) => ({
+    t: row[0] ?? 0, temp: row[1] ?? 0,
+    ...(typeof row[iPower] === "number" ? { power: row[iPower] as number } : {}),
+    ...(typeof row[iCurrent] === "number" ? { current: row[iCurrent] as number } : {}),
+  }));
+  const hasPower = rows.some((p) => typeof p.power === "number");
+  const energy = heaterEnergyWh(rows, r.voltage);
+  return {
+    start: r.start, firmware: r.firmware, kind: waterKind(r),
+    waterIn: r.water.tubeMinAfter ?? r.startTemp, target: r.target,
+    readySec: r.water.readyAt ?? null,
+    energyWh: energy != null ? Math.round(energy * 10) / 10 : null,
+    fullRuns: hasPower ? heaterSpans(rows).filter((s) => s.level === "full").length : null,
+  };
+}
