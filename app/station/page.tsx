@@ -170,7 +170,7 @@ export default function StationPage() {
   const { notices, noticeBusy, respondToNotice, onSocketNotice, showDemoNotice } = useMachineNotices(setError);
   const {
     connected, status, statusRef, preheatLeft, data, setData, grav, heatSamples, setHeatSamples,
-    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, voltage, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
+    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, voltage, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos, settle,
   } = useMachineLive({ onNotice: onSocketNotice, setError, setBusy, setTargetWeight, autoBrewRef, startedAtRef, loadedRecipeRef, onAutoBrewUsed: () => setAutoBrew("off") });
   const { grinderLink, linkRef, connectGrinder, toggleGrinder, live: grinderLive } =
     useGrinder({ grinder: recipe.grinder, setRecipe, setError, demo });
@@ -454,7 +454,13 @@ export default function StationPage() {
   });
   const mainAction = main.action;
   const mainLabel = main.label;
-  const mainHint = main.hint;
+  // Hot water poured in: the machine predicts its heating from where the sensors are when it starts, so wait for them to settle
+  const settleNow = mainAction === "load" && !demoStatus ? settle : null;
+  const mainHint = settleNow?.kind === "settling"
+    ? `Hot water ${settleNow.temp.toFixed(1)} °C${settleNow.rate < -0.05 ? `, falling ${Math.abs(settleNow.rate).toFixed(1)}/min` : ""}: wait`
+    : settleNow?.kind === "settled" ? `Settled at ${settleNow.temp.toFixed(1)} °C: good to heat`
+    : main.hint;
+  const slideLabel = settleNow?.kind === "settling" ? "Settling…" : "Slide to heat";
   const tone = main.tone;
   const MainIcon: React.ElementType = { play: Play, spinner: Loader2, water: Droplets, flame: Flame }[main.icon];
 
@@ -702,7 +708,7 @@ export default function StationPage() {
 
           {/* Start heating: slide, so a stray tap can't start the machine. Brew stays a tap (wet hands slide badly). */}
           {mainAction === "load" && busy === null ? (
-            <SlideToStart label="Slide to heat" hint={mainHint} onConfirm={startShot}
+            <SlideToStart label={slideLabel} hint={mainHint} onConfirm={startShot}
               className={`${stopFirst ? "order-3" : "order-2"} min-h-[84px] landscape:h-24 landscape:min-h-0 landscape:self-end side:order-3 side:row-start-3 side:self-auto side:h-16`} />
           ) : (
           <button

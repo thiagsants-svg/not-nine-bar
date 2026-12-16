@@ -43,7 +43,7 @@ export function SlideToStart({
       className={`relative flex select-none touch-none items-center overflow-hidden rounded-md bg-[var(--primary)] text-[var(--on-primary)] ${
         disabled ? "opacity-50" : ""} ${className}`}>
       {/* label fades as the knob moves */}
-      <div className="pointer-events-none flex w-full flex-col items-center justify-center gap-1 pl-16"
+      <div className="pointer-events-none flex w-full flex-col items-center justify-center gap-1 pl-[88px] pr-3 text-center side:pl-16"
         style={{ opacity: Math.max(0.15, 1 - progress) }}>
         <span className="flex items-center gap-1.5 text-3xl font-bold landscape:text-2xl side:text-lg side:whitespace-nowrap">
           {/* A phone on its side has little room beside the knob: just the verb ("Heat"), the arrows say slide */}

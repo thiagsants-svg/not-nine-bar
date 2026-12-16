@@ -16,6 +16,7 @@ import { getMachineInfo } from "@/lib/machine-api";
 import { connectSocket, disconnectSocket, refreshNow } from "@/lib/machine-socket";
 import { executeAction, type MachineNotification } from "@/lib/machine-api";
 import { getSavedIp } from "@/lib/connection-store";
+import { settleState, type SettlePoint, type SettleState } from "@/lib/station/settle";
 import { isClickToStart, isExtracting, isHeating, isIdle, isPurging, isWaitingForWater } from "@/lib/brew-state";
 import { explainError, gravFlow, groupTempsFor, heaterCurrentFor, heaterPowerFor } from "@/lib/station/format";
 import { readingsOf } from "@/lib/station/readings";
@@ -56,6 +57,9 @@ export function useMachineLive({
   const preShotRef = useRef(false);
   const [preShot, setPreShot] = useState(false);
   const autoFiredRef = useRef(false);
+  /** Idle readings every 2 s (15 min), to tell when hot water poured in has settled */
+  const settleRef = useRef<SettlePoint[]>([]);
+  const [settle, setSettle] = useState<SettleState | null>(null);
   /** Latest group temperatures from the machine's "sensors" event. */
   const groupTempsRef = useRef<Partial<LiveTemperatures>>({});
   /** This machine's firmware runs the group past the target on purpose (stored heat): no Bar down ready */
@@ -147,6 +151,20 @@ export function useMachineLive({
         if (r.temp != null) {
           const temp = r.temp;
           const reading = { temp, ...groupTempsFor(groupTempsRef.current), power: heaterPowerFor(groupTempsRef.current), current: heaterCurrentFor(groupTempsRef.current) };
+          // Idle: hot water poured in, and whether the sensors have settled (start only then)
+          if (isIdle(s)) {
+            const pts = settleRef.current;
+            if (!pts.length || now - pts[pts.length - 1].t >= 2000) {
+              const gt = groupTempsFor(groupTempsRef.current);
+              const temps = [temp, gt.barUp, gt.barMidUp, gt.barMidDown, gt.barDown].filter((v): v is number => typeof v === "number");
+              settleRef.current = [...pts.filter((p) => now - p.t <= 15 * 60_000), { t: now, temps }];
+              const next = settleState(settleRef.current, now);
+              setSettle((prev) => sameSettle(prev, next) ? prev : next);
+            }
+          } else if (settleRef.current.length) {
+            settleRef.current = [];
+            setSettle(null);
+          }
           // Curve for the whole pre-shot session (heating view)
           if (preShotRef.current) {
             if (heatStartRef.current == null) { heatStartRef.current = now; heatRef.current = []; setHeatSamples([]); }
@@ -291,7 +309,14 @@ export function useMachineLive({
   }, []);
 
   return {
-    connected, status, statusRef, preheatLeft, data, setData, grav, heatSamples, setHeatSamples,
+    connected, status, statusRef, preheatLeft, data, setData, grav, heatSamples, setHeatSamples, settle,
     preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, voltage, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
   };
+}
+
+/** Same notice as shown (to 0.1 °C): no re-render every 2 s for nothing */
+function sameSettle(a: SettleState | null, b: SettleState | null): boolean {
+  if (!a || !b) return a === b;
+  return a.kind === b.kind && Math.round(a.temp * 10) === Math.round(b.temp * 10)
+    && (a.kind !== "settling" || b.kind !== "settling" || Math.round(a.rate * 10) === Math.round(b.rate * 10));
 }
