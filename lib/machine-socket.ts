@@ -22,6 +22,7 @@ import {
   LOCAL_NETWORK_PERMISSION_TIMEOUT_MS,
   localNetworkRequestInit,
 } from "./local-network";
+import { machineToken, markUnauthorized } from "./machine-auth";
 
 type SocketEventMap = {
   status: (data: LiveStatus) => void;
@@ -65,13 +66,16 @@ let retryAt = 0;
 let onVisibility: (() => void) | null = null;
 
 /** Parse socket.io EIO4 polling body into [event, data] pairs; flags a dead session. */
-export function parsePackets(raw: string): { events: Array<[string, unknown]>; sessionGone: boolean; ping: boolean } {
+export function parsePackets(raw: string): { events: Array<[string, unknown]>; sessionGone: boolean; ping: boolean; refused: boolean } {
   const events: Array<[string, unknown]> = [];
   let sessionGone = false;
+  // "44{…}" = the machine refused to join (device authorization on, no valid token)
+  let refused = false;
   // A ping to answer: the caller sends the pong (this stays pure, so it can be tested)
   let ping = false;
   for (const pkt of raw.split("\x1e")) {
     if (pkt === "2") { ping = true; continue; }
+    if (pkt.startsWith("44")) { refused = true; continue; }
     // "0{...}" = the server opened a new session (ours expired); "1" = close
     if (pkt.startsWith("0{") || pkt === "1" || pkt.startsWith("41")) { sessionGone = true; continue; }
     if (!pkt.startsWith("42")) continue; // only message packets
@@ -80,7 +84,12 @@ export function parsePackets(raw: string): { events: Array<[string, unknown]>; s
       if (Array.isArray(arr) && arr.length >= 2) events.push([arr[0] as string, arr[1]]);
     } catch { /* skip malformed */ }
   }
-  return { events, sessionGone, ping };
+  return { events, sessionGone, ping, refused };
+}
+
+/** The socket.io CONNECT packet, with the device token when there is one */
+export function connectPacket(token: string | null): string {
+  return token ? `40${JSON.stringify({ token })}` : "40";
 }
 
 /** Answers the server's ping (fire and forget) */
@@ -108,7 +117,8 @@ async function openSession(base: string, timeoutMs: number, gen: number): Promis
   await fetch(`${base}&sid=${sid}`, localNetworkRequestInit({
     method: "POST",
     headers: { "Content-Type": "text/plain" },
-    body: "40",
+    // With device authorization on, the token goes in the namespace handshake
+    body: connectPacket(machineToken()),
     signal: AbortSignal.timeout(6000),
   }));
   if (stopped || gen !== generation) return;
@@ -143,8 +153,15 @@ async function doPoll(): Promise<void> {
     if (!res.ok) { await reopen(); return; }
     const raw = await res.text();
     if (gen !== generation) return;
-    const { events, sessionGone, ping } = parsePackets(raw);
+    const { events, sessionGone, ping, refused } = parsePackets(raw);
     if (ping) pong();
+    if (refused) {
+      // Not allowed yet: ask for pairing and retry slowly (a new token is picked up on the next open)
+      markUnauthorized();
+      activeSid = null;
+      retryAt = Date.now() + 5000;
+      return;
+    }
     if (sessionGone) { await reopen(); return; }
     if (events.length) lastEventAt = Date.now();
     for (const [event, data] of events) {

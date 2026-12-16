@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { AnalyticsBeacon } from "@/components/analytics-beacon";
 import "./globals.css";
 import { AppFrame } from "@/components/app-shell/app-frame";
+import { MachineAccess } from "@/components/machine-access";
 import { BASE_PATH } from "@/lib/base-path";
 import { APP_NAME, APP_TAGLINE, SITE_URL } from "@/lib/brand";
 
@@ -58,6 +59,8 @@ export default function RootLayout({
       <body className="min-h-full bg-background overflow-x-hidden">
         {/* Station-style header and menu on every page (the Station has its own) */}
         <AppFrame>{children}</AppFrame>
+        {/* Firmware with device authorization: asks to allow this device, on any page */}
+        <MachineAccess />
         {/* Cloudflare Web Analytics, unless "Don't count my use" is on */}
         {process.env.NODE_ENV === "production" && <AnalyticsBeacon token={CF_BEACON_TOKEN} />}
       </body>

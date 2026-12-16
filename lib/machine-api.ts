@@ -21,6 +21,7 @@ import {
   localNetworkRequestInit,
 } from "./local-network";
 import { cupWeight } from "./cup-weight";
+import { authHeaders, markUnauthorized } from "./machine-auth";
 
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_HISTORY_RESULT_LIMIT = 20;
@@ -41,9 +42,15 @@ async function apiFetch<T>(path: string, options?: RequestInit, timeoutMs = DEFA
   try {
     const res = await fetch(`${base}/api/v1${path}`, localNetworkRequestInit({
       ...options,
+      headers: { ...(options?.headers as Record<string, string> | undefined), ...authHeaders() },
       signal: controller.signal,
     }));
     if (!res.ok) {
+      // Firmware with device authorization: this device has to be allowed on the machine
+      if (res.status === 401) {
+        markUnauthorized();
+        throw new Error("This device isn't allowed on the machine yet: tap Ask the machine and allow it on the dial");
+      }
       if (res.status === 409) {
         throw new Error("Machine is busy. Stop the current operation and try again.");
       }

@@ -27,6 +27,9 @@ describe("Bluetooth scales", () => {
     expect(kindOf("Timemore Scale")).toBe("timemore");
     expect(kindOf("TIMEMORE_Dot")).toBe("timemore-dot");
     expect(kindOf("Basic3-TES017")).toBe("timemore-dot");
+    expect(kindOf("basic3")).toBe("timemore-dot");
+    expect(kindOf("TIMEMORE Basic 3")).toBe("timemore-dot");
+    expect(kindOf("Timemore Basic3 Link")).toBe("timemore-dot");
     expect(kindOf("ACAIA")).toBeNull();
   });
 

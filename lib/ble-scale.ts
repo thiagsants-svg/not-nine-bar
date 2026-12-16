@@ -13,8 +13,10 @@
  * - Timemore Black Mirror / Basic ("Timemore Scale"): service 181D, weight
  *   indicated on 2A9D in 9-byte frames; it asks for `02 00` on 2A9D, then a
  *   `00` every 2 s to keep streaming.
- * - Timemore Dot ("TIMEMORE_Dot"): service FFF0, framed A5 5A on FFF1; on
- *   connect it is set to grams and plain weighing mode (no tare).
+ * - Timemore Dot ("TIMEMORE_Dot") and Basic 3 / Basic 3 Link ("basic3…"):
+ *   service FFF0, framed A5 5A on FFF1; on connect it is set to grams and
+ *   plain weighing mode (no tare). The Basic 3 speaks the Dot's protocol
+ *   (same frames and commands in Beanconqueror's driver, MIT).
  */
 
 export type ScaleKind = "bookoo" | "timemore" | "timemore-dot";
@@ -22,7 +24,7 @@ export type ScaleKind = "bookoo" | "timemore" | "timemore-dot";
 export const SCALE_NAMES: Record<ScaleKind, string> = {
   bookoo: "BOOKOO",
   timemore: "Timemore Black Mirror / Basic",
-  "timemore-dot": "Timemore Dot",
+  "timemore-dot": "Timemore Dot / Basic 3",
 };
 
 const BOOKOO = { service: 0x0ffe, weight: 0xff11 };
@@ -34,7 +36,7 @@ export function kindOf(name: string | undefined): ScaleKind | null {
   if (!name) return null;
   if (name.startsWith("BOOKOO_SC")) return "bookoo";
   if (name.startsWith("Timemore Scale")) return "timemore";
-  if (name.startsWith("TIMEMORE_Dot") || /tes017/i.test(name)) return "timemore-dot";
+  if (name.startsWith("TIMEMORE_Dot") || /tes017|basic\s?3/i.test(name) || /timemore.*basic|basic.*timemore/i.test(name)) return "timemore-dot";
   return null;
 }
 
@@ -183,7 +185,9 @@ export async function connectScale(): Promise<void> {
       const known = scalePairedBefore() && !chooseNew ? ((await bt.getDevices?.().catch(() => [])) ?? []) : [];
       chooseNew = false;
       device = known.find((d) => kindOf(d.name)) ?? await bt.requestDevice({
-        filters: [{ namePrefix: "BOOKOO_SC" }, { namePrefix: "Timemore Scale" }, { namePrefix: "TIMEMORE_Dot" }],
+        // Chrome matches name prefixes case by case: the Basic 3's exact spelling isn't known yet
+        filters: ["BOOKOO_SC", "Timemore", "TIMEMORE", "timemore", "Basic3", "basic3", "BASIC3", "Basic 3", "basic 3", "BASIC 3", "TES017"]
+          .map((namePrefix) => ({ namePrefix })),
         optionalServices: [BOOKOO.service, TIMEMORE.service, DOT.service],
       });
       device.addEventListener("gattserverdisconnected", dropped);

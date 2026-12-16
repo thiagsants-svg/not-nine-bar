@@ -82,12 +82,17 @@ async function probe(host: string, signal: AbortSignal, timeoutMs = TIMEOUT_MS):
     const res = await fetch(`http://${host}/api/v1/settings`, localNetworkRequestInit({
       signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
     }));
-    if (!res.ok) return { machine: null, alive: true };
-    const j = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!j || typeof j !== "object" || !("partial_retraction" in j || "auto_purge_after_shot" in j)) return { machine: null, alive: true };
+    // A machine that asks for pairing answers 401 here: its open /machine route tells it apart
+    const locked = res.status === 401;
+    if (!res.ok && !locked) return { machine: null, alive: true };
+    if (!locked) {
+      const j = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!j || typeof j !== "object" || !("partial_retraction" in j || "auto_purge_after_shot" in j)) return { machine: null, alive: true };
+    }
     // Its name, for the message (not needed to connect)
     const info = await fetch(`http://${host}/api/v1/machine`, localNetworkRequestInit({ signal: AbortSignal.timeout(5000) }))
-      .then((r) => r.json() as Promise<{ name?: string }>).catch(() => null);
+      .then((r) => r.json() as Promise<{ name?: string; serial?: string; firmware?: string }>).catch(() => null);
+    if (locked && !(info && "serial" in info && "firmware" in info)) return { machine: null, alive: true };
     return { machine: { ip: host, name: info?.name ?? "Meticulous" }, alive: true };
   } catch {
     // A failure says nothing for sure (another range's router can refuse fast too):
