@@ -23,18 +23,24 @@ export interface HeatSample {
   current?: number;
 }
 
+export type HeaterEvent = { t: number; kind: "cut" | "on" };
+
 /**
- * Second the heater cut back from full power, after running at 100 % (the
- * machine heats at full power, then backs off near the target), or null.
+ * When the heater cut back from full power and when it came back to it: the
+ * machine heats at 100 %, backs off near the target, and may go back to full
+ * power later (e.g. water poured in hot, then cooling). Hysteresis keeps a
+ * reading hovering around one threshold from counting twice.
  */
-export function heaterCutAt(samples: HeatSample[]): number | null {
-  let full = false;
+export function heaterEvents(samples: HeatSample[]): HeaterEvent[] {
+  const out: HeaterEvent[] = [];
+  let full: boolean | null = null;
   for (const p of samples) {
     if (typeof p.power !== "number") continue;
-    if (p.power >= 99) full = true;
-    else if (full && p.power < 90) return p.t;
+    if (full === null) { full = p.power >= 99; continue; }
+    if (!full && p.power >= 99) { full = true; out.push({ t: p.t, kind: "on" }); }
+    else if (full && p.power < 90) { full = false; out.push({ t: p.t, kind: "cut" }); }
   }
-  return null;
+  return out;
 }
 
 /** The curve's columns, in the order kept in the log */

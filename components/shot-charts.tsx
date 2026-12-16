@@ -18,11 +18,11 @@ import { memo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeatBar } from "@/components/station/heat-bar";
 import { TEMP_LABEL } from "@/lib/station/readings";
-import { BAR_DOWN_MARGIN, barDownState, heaterCutAt, waterLeft, type HeatPool } from "@/lib/heat-log";
+import { BAR_DOWN_MARGIN, barDownState, heaterEvents, waterLeft, type HeatPool } from "@/lib/heat-log";
 import { resistanceOf } from "@/lib/resistance";
 export { BAR_DOWN_MARGIN };
 import {
-  CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 
 export interface ShotPoint {
@@ -451,8 +451,13 @@ export const HeatingProgress = memo(function HeatingProgress({
   const lo = Math.floor(Math.min(...values, current ?? Infinity) - 2);
   const hi = Math.ceil(Math.max(...values, target ?? 0, current ?? 0) + 2);
   const n = samples.length;
-  /** When the heater backed off full power: a line on the chart */
-  const cut = heaterCutAt(samples);
+  /** When the heater backed off full power and when it went back to it: lines on both charts */
+  const heaterAt = heaterEvents(samples);
+  const hasPower = samples.some((p) => typeof p.power === "number");
+  const xTick = (v: number) => clock
+    ? new Date(v * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : `${Math.round(v)}s`;
+  const xDomain: [number | string, string] = clock ? ["dataMin", "dataMax"] : [0, "dataMax"];
   const card = scrubCard(
     [{ key: "temp", label: TEMP_LABEL, unit: "°C", color: "var(--heat)" }, ...others.map((s) => ({ key: s.key, label: s.label, unit: "°C", color: s.color }))],
     (t) => clock ? new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : `${Math.round(t)} s`,
@@ -521,22 +526,19 @@ export const HeatingProgress = memo(function HeatingProgress({
       <div className="relative min-h-0 flex-1">
         {samples.length > 1 && (
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={samples} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <ComposedChart data={samples} syncId="heating" margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid {...GRID} />
-              <XAxis dataKey="t" type="number" domain={clock ? ["dataMin", "dataMax"] : [0, "dataMax"]}
-                tickFormatter={(v) => clock
-                  ? new Date(v * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                  : `${Math.round(v)}s`}
-                tick={AXIS_TICK} tickLine={false} axisLine={false} minTickGap={40} />
+              <XAxis dataKey="t" type="number" domain={xDomain} tickFormatter={xTick}
+                tick={AXIS_TICK} tickLine={false} axisLine={false} minTickGap={40} hide={hasPower} />
               <YAxis orientation="right" domain={[lo, hi]} width={34} tick={AXIS_TICK} tickLine={false} axisLine={false} unit="°" />
               {target != null && (
                 <ReferenceLine y={target} stroke="var(--ink)" strokeDasharray="2 4" strokeOpacity={0.6}
                   label={{ value: `${target} °C`, position: "insideTopLeft", fill: "var(--ink)", fillOpacity: 0.7, fontSize: 12 }} />
               )}
-              {cut != null && (
-                <ReferenceLine x={cut} stroke="var(--heat)" strokeDasharray="4 3" strokeOpacity={0.8}
-                  label={{ value: "heater cut", position: "insideTopRight", fill: "var(--heat)", fontSize: 12 }} />
-              )}
+              {heaterAt.map((e) => (
+                <ReferenceLine key={`${e.kind}${e.t}`} x={e.t} stroke="var(--heat)" strokeDasharray={e.kind === "cut" ? "4 3" : "1 3"} strokeOpacity={0.8}
+                  label={{ value: e.kind === "cut" ? "heater cut" : "heater on", position: "insideTopRight", fill: "var(--heat)", fontSize: 12 }} />
+              ))}
               {others.map((s) => (
                 <Line key={s.key} type="monotone" dataKey={s.key} stroke={s.color} strokeWidth={s.key === "barDown" ? 2 : 1.25}
                   strokeOpacity={s.key === "barDown" ? 1 : 0.8} dot={s.key === "barDown" ? endDot(s.color, n, true) : false}
@@ -549,6 +551,27 @@ export const HeatingProgress = memo(function HeatingProgress({
           </ResponsiveContainer>
         )}
       </div>
+      {/* The heater's power under the curves, on its own 0–100 % scale and the same time axis */}
+      {hasPower && samples.length > 1 && (
+        <div className="relative h-16 shrink-0">
+          <span className="pointer-events-none absolute left-1 top-0 z-10 text-xs font-medium text-[var(--ink)]/70">Heater %</span>
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={samples} syncId="heating" margin={{ top: 14, right: 8, bottom: 0, left: 0 }}>
+              <CartesianGrid {...GRID} />
+              <XAxis dataKey="t" type="number" domain={xDomain} tickFormatter={xTick}
+                tick={AXIS_TICK} tickLine={false} axisLine={false} minTickGap={40} />
+              <YAxis orientation="right" domain={[0, 100]} ticks={[0, 100]} width={34} tick={AXIS_TICK} tickLine={false} axisLine={false} />
+              {heaterAt.map((e) => (
+                <ReferenceLine key={`${e.kind}${e.t}`} x={e.t} stroke="var(--heat)" strokeDasharray={e.kind === "cut" ? "4 3" : "1 3"} strokeOpacity={0.8} />
+              ))}
+              <Area type="stepAfter" dataKey="power" stroke="var(--heat)" strokeWidth={1.5} fill="var(--heat)" fillOpacity={0.25}
+                dot={false} activeDot={{ r: 3, strokeWidth: 0 }} isAnimationActive={false} connectNulls />
+              <Tooltip cursor={CURSOR} isAnimationActive={false}
+                content={scrubCard([{ key: "power", label: "Heater", unit: "%", color: "var(--heat)", digits: 0 }], xTick)} />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      )}
       {hint && <p className="text-center text-base text-[var(--ink)]/65">{hint}</p>}
     </div>
   );
