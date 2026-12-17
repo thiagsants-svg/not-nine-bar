@@ -170,7 +170,7 @@ export default function StationPage() {
   const { notices, noticeBusy, respondToNotice, onSocketNotice, showDemoNotice } = useMachineNotices(setError);
   const {
     connected, status, statusRef, preheatLeft, data, setData, grav, heatSamples, setHeatSamples,
-    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, voltage, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos, settle,
+    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos, settle,
   } = useMachineLive({ onNotice: onSocketNotice, setError, setBusy, setTargetWeight, autoBrewRef, startedAtRef, loadedRecipeRef, onAutoBrewUsed: () => setAutoBrew("off") });
   const { grinderLink, linkRef, connectGrinder, toggleGrinder, live: grinderLive } =
     useGrinder({ grinder: recipe.grinder, setRecipe, setError, demo });
@@ -552,7 +552,7 @@ export default function StationPage() {
             const lastHeat = heatSamples[heatSamples.length - 1];
             const power = lastHeat?.power;
             return !brewing && !data.length && tempView && typeof power === "number"
-              ? <HeaterReadout power={power} current={lastHeat?.current} voltage={demoHeat ? 240 : voltage} />
+              ? <HeaterReadout power={power} />
               : <Readout label="Time" value={brewing || data.length ? fmtClock(elapsed) : "—"} unit="" color="var(--ink)" />;
           })()}
           {/* While it heats: the heater's current in the Weight spot (the weight is back once it's ready, for the tare) */}
@@ -648,7 +648,6 @@ export default function StationPage() {
               tempView && !peeking ? (
                 <HeatingProgress
                   storedHeat={storedHeat}
-                  voltage={demoHeat ? 240 : voltage}
                   title={needsWater ? "Add water" : waiting ? (isPurgeWait(status) ? "Ready to purge" : "Ready to brew") : "Heating"}
                   titleColor={needsWater ? "var(--water)" : waiting ? "var(--accent)" : "var(--heat)"}
                   hint={needsWater ? "Pour the water, then tap Water added"

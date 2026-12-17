@@ -18,7 +18,7 @@ import { memo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeatBar } from "@/components/station/heat-bar";
 import { TEMP_LABEL } from "@/lib/station/readings";
-import { BAR_DOWN_MARGIN, barDownState, heaterEnergyWh, heaterSpans, waterLeft, type HeatPool } from "@/lib/heat-log";
+import { BAR_DOWN_MARGIN, barDownState, heaterSpans, waterLeft, type HeatPool } from "@/lib/heat-log";
 import { resistanceOf } from "@/lib/resistance";
 export { BAR_DOWN_MARGIN };
 import {
@@ -407,10 +407,8 @@ export const HEAT_SENSORS: { key: keyof HeatPoint; label: string; color: string 
  */
 export const HeatingProgress = memo(function HeatingProgress({
   samples, target, current, title = "Heating", titleColor = "var(--heat)", hint = "Prep the puck and cup", clock = false, side = null, pool = null,
-  storedHeat = false, voltage = null,
+  storedHeat = false,
 }: {
-  /** The machine's mains voltage, for the energy the heater used (current × voltage) */
-  voltage?: number | null;
   /**
    * The firmware heats with stored heat (the group runs past the target on
    * purpose): the Bar down is no ready signal, so instead of its bar every
@@ -456,7 +454,6 @@ export const HeatingProgress = memo(function HeatingProgress({
   /** Where the heater ran at full power or partly: shading behind the curves */
   const spans = heaterSpans(samples);
   const hasPower = samples.some((p) => typeof p.power === "number");
-  const energy = heaterEnergyWh(samples, voltage);
   const xTick = (v: number) => clock
     ? new Date(v * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     : `${Math.round(v)}s`;
@@ -471,12 +468,11 @@ export const HeatingProgress = memo(function HeatingProgress({
     <div className="flex h-full w-full flex-col gap-2 p-1">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <p className="text-sm font-medium uppercase tracking-wider" style={{ color: titleColor }}>{title}</p>
-        {/* What the shading means, and what the heater has used so far */}
+        {/* What the shading means */}
         {hasPower && (
           <p className="ml-auto flex items-center gap-x-2.5 text-xs text-[var(--ink)]/70">
             <span className="inline-flex items-center gap-1"><span className="h-2.5 w-3 rounded-sm bg-[var(--heat)] opacity-35" />heater 100%</span>
             <span className="inline-flex items-center gap-1"><span className="h-2.5 w-3 rounded-sm bg-[var(--heat)] opacity-15" />partial</span>
-            {energy != null && <span className="font-semibold tabular-nums text-[var(--ink)]/85">{energy < 10 ? energy.toFixed(1) : Math.round(energy)} Wh used</span>}
           </p>
         )}
       </div>
