@@ -16,11 +16,12 @@ import { getShotNote, saveShotNote, saveShotPlan } from "@/lib/shot-notes";
 import { composeShotNote } from "@/lib/shot-record";
 import { takeDose } from "@/lib/coffees";
 import { findNewShot, linkShot, pickRecentShots, recentShotsForCoffee, recordBrewCoffee, recordBrewGrind, rememberLatestShot, type CoffeeLastShot } from "@/lib/coffee-history";
-import { loadPlan, savePlan, type NextPlan } from "@/lib/next-plan";
+import { loadPlan, planPatch, savePlan, type NextPlan } from "@/lib/next-plan";
 import { countProfileShot } from "@/lib/profile-tip";
 import { extractionYield, grindText, isMotto80, loadRecipe, pickBaseProfile, type Recipe } from "@/lib/recipe";
 import type { Motto80Link } from "@/lib/motto80";
 import type { Profile, ShotEntry } from "@/lib/types";
+import { inScale } from "@/lib/temp-scale";
 import { shotFacts, type ShotFact } from "@/lib/shot-facts";
 import { cupWeight } from "@/lib/cup-weight";
 import type { Body } from "@/lib/taste-compass";
@@ -39,7 +40,7 @@ interface PendingRating {
 }
 /** The last shot that ended without a rating yet: survives a reload, so it can still be rated */
 const UNRATED_KEY = "metbarista_unrated_shot";
-interface UnratedShot { startedAt: number; keyBefore: number | null; dose: number }
+interface UnratedShot { startedAt: number; keyBefore: number | null; dose: number; /** What it was made with */ recipe?: Recipe }
 /** Older than this, the "Rate last shot" button doesn't show */
 const UNRATED_MAX_MS = 3 * 3600_000;
 function readUnrated(): UnratedShot | null {
@@ -57,7 +58,7 @@ function readPending(): PendingRating | null {
   try { return JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null") as PendingRating | null; } catch { return null; }
 }
 
-export function useShotRecord({ demo, profiles, recipe, brewing, purgeAsked, purging, idle, data, linkRef, setError }: {
+export function useShotRecord({ demo, profiles, recipe, brewing, purgeAsked, purging, idle, data, linkRef, setError, onPlan }: {
   /** The machine is purging or raising the piston (also without a purge tap: auto purge) */
   purging: boolean;
   /** The machine is idle */
@@ -74,6 +75,8 @@ export function useShotRecord({ demo, profiles, recipe, brewing, purgeAsked, pur
   /** Motto 80 link: its reading at shot start is the shot's grind */
   linkRef: MutableRefObject<Motto80Link | null>;
   setError: (msg: string | null) => void;
+  /** A plan was saved for the recipe's coffee: what it changes there */
+  onPlan: (patch: Partial<Recipe>) => void;
 }) {
   /** Last shots of the coffee in the recipe, for the idle screen (null while loading) */
   const [recentShots, setRecentShots] = useState<CoffeeLastShot[] | null>(null);
@@ -84,6 +87,10 @@ export function useShotRecord({ demo, profiles, recipe, brewing, purgeAsked, pur
   const shotStartedAtRef = useRef(0);
   /** The machine's newest shot number before this shot, to tell the new one apart */
   const keyBeforeShotRef = useRef<number | null>(null);
+  /** What the last shot was made with: the next coffee can be picked before it's rated */
+  const madeRef = useRef<Recipe | null>(null);
+  /** The recipe of the shot in the popup (null: the one on screen) */
+  const [rated, setRated] = useState<Recipe | null>(null);
   /** The shot that just ended, once the machine has saved it */
   const shotFoundRef = useRef<Promise<ShotEntry | null> | null>(null);
   /** What the curves of the shot that just ended show (null until it's saved) */
@@ -141,13 +148,18 @@ export function useShotRecord({ demo, profiles, recipe, brewing, purgeAsked, pur
     forgetUnrated();
     const snap = ratingShotRef.current;
     ratingShotRef.current = null;
-    // What to change next time, kept for this coffee
-    if (plan && recipe.coffee?.trim()) {
-      const saved: NextPlan = { ...plan, coffee: recipe.coffee.trim(), at: nowMs() };
+    const made = rated ?? recipe;
+    // What to change next time: kept for the shot's coffee, and in the recipe from now on
+    if (plan) {
+      const saved: NextPlan = { ...plan, coffee: made.coffee?.trim() ?? "", at: nowMs() };
       savePlan(saved);
-      setNextPlan(saved);
+      const patch = planPatch(saved, recipe);
+      if (patch) {
+        setNextPlan(inScale(saved));
+        onPlan(patch);
+      }
     }
-    const rating = { face, rawNote, plan, tds, body, dose: snap?.dose ?? recipe.dose };
+    const rating = { face, rawNote, plan, tds, body, dose: snap?.dose ?? made.dose };
     // The shot is found by its number once the machine saves it (see waitForShot)
     const shot = await (snap?.found ?? (shotFoundRef.current ??= waitForShot()));
     if (!shot) {
@@ -248,10 +260,11 @@ export function useShotRecord({ demo, profiles, recipe, brewing, purgeAsked, pur
     // Rate it once Purge is pressed (see the next effect): until then the
     // chart and the glass stay in view while the crema settles
     rateDueRef.current = true;
+    madeRef.current = recipe;
     // Kept on the tablet until it's rated or skipped (a reload must not lose it)
     try {
       localStorage.setItem(UNRATED_KEY, JSON.stringify({
-        startedAt: shotStartedAtRef.current, keyBefore: keyBeforeShotRef.current, dose: recipe.dose,
+        startedAt: shotStartedAtRef.current, keyBefore: keyBeforeShotRef.current, dose: recipe.dose, recipe,
       } satisfies UnratedShot));
     } catch { /* storage full */ }
     setUnrated(null);
@@ -270,9 +283,11 @@ export function useShotRecord({ demo, profiles, recipe, brewing, purgeAsked, pur
   /** Opens the popup for the shot that just ended, and fixes which shot it is about */
   function openRating() {
     rateDueRef.current = false;
+    const made = madeRef.current ?? recipe;
     ratingShotRef.current = {
-      found: shotFoundRef.current, startedAt: shotStartedAtRef.current, keyBefore: keyBeforeShotRef.current, dose: recipe.dose,
+      found: shotFoundRef.current, startedAt: shotStartedAtRef.current, keyBefore: keyBeforeShotRef.current, dose: made.dose,
     };
+    setRated(made);
     setRateOpen(true);
   }
 
@@ -318,6 +333,7 @@ export function useShotRecord({ demo, profiles, recipe, brewing, purgeAsked, pur
     keyBeforeShotRef.current = u.keyBefore;
     shotFoundRef.current = waitForShot();
     ratingShotRef.current = { found: shotFoundRef.current, startedAt: u.startedAt, keyBefore: u.keyBefore, dose: u.dose };
+    setRated(u.recipe ?? null);
     setUnrated(null);
     setRateOpen(true);
   }
@@ -325,5 +341,7 @@ export function useShotRecord({ demo, profiles, recipe, brewing, purgeAsked, pur
   return {
     recentShots, nextPlan, setNextPlan, rateOpen, setRateOpen, showRecent, saveRating, lastFacts, lastCup,
     unrated: unrated && !rateOpen ? unrated : null, rateUnrated, skipRating,
+    /** The recipe of the shot being rated */
+    rated: rated ?? recipe,
   };
 }

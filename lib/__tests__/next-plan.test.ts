@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyPlan, grindLabel, grindNow, grindTarget, planLines } from "../next-plan";
+import { applyPlan, grindLabel, grindNow, grindTarget, planLines, planPatch } from "../next-plan";
+import { noteMachineTemps } from "../temp-scale";
 
 const motto = { dose: 20, ratio: 2.5, temperature: 94, grinder: "Motto 80", grindUm: 135, feed: 65, rpm: 1000 };
 const dial = { dose: 18, ratio: 2, temperature: 93, grinder: "Niche Zero", grindSetting: 2.5 };
@@ -35,6 +36,34 @@ describe("applyPlan", () => {
 
   it("leaves what the plan doesn't change", () => {
     expect(applyPlan(motto, {})).toEqual(motto);
+  });
+
+  it("brings the scale its temperature was chosen in", () => {
+    expect(applyPlan({ temperature: 92.1, scale: "classic" }, { temperature: 88, scale: "precise" })).toEqual({ temperature: 88, scale: "precise" });
+    expect(applyPlan({ temperature: 92.1, scale: "classic" }, { scale: "precise", ratio: 3 })).toEqual({ temperature: 92.1, scale: "classic", ratio: 3 });
+    expect(applyPlan({}, { temperature: 88 })).toEqual({ temperature: 88 });
+  });
+});
+
+describe("planPatch: a plan just saved goes into the recipe on screen", () => {
+  it("only what was decided", () => {
+    expect(planPatch({ coffee: "Etiópia", at: 1, temperature: 88, ratio: 2.5 }, { coffee: "etiopia " })).toEqual({ temperature: 88, ratio: 2.5 });
+    expect(planPatch({ coffee: "Etiópia", at: 1, taste: "sour", grind: "finer" }, { coffee: "Etiópia" })).toEqual({});
+  });
+
+  it("not into another coffee's, picked before the shot was rated", () => {
+    expect(planPatch({ coffee: "Etiópia", at: 1, temperature: 88 }, { coffee: "Bazilli" })).toBeNull();
+    expect(planPatch({ coffee: "Etiópia", at: 1, temperature: 88 }, {})).toBeNull();
+    expect(planPatch({ coffee: "", at: 1, temperature: 88 }, { coffee: "Bazilli" })).toBeNull();
+  });
+
+  it("with no coffee set, the recipe still takes it", () => {
+    expect(planPatch({ coffee: "", at: 1, temperature: 88 }, {})).toEqual({ temperature: 88 });
+  });
+
+  it("in the scale the dial uses by then", () => {
+    noteMachineTemps({ temperature_controls_supported: true }, { temperature_scale: "classic" });
+    expect(planPatch({ coffee: "Etiópia", at: 1, temperature: 88, scale: "precise" }, { coffee: "Etiópia" })).toEqual({ temperature: 92.1, scale: "classic" });
   });
 });
 

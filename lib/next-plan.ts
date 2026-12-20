@@ -1,12 +1,13 @@
 /**
- * "What I'll change next time": decided right after tasting a shot, kept per
- * coffee on this device, and applied when that coffee is picked again.
+ * "What I'll change next time": decided right after tasting a shot and kept
+ * per coffee on this device.
  *
- * Temperature and ratio are chosen on the same wheels as the recipe and are
- * applied to it; grind is only a suggestion (the grinder is set by hand).
+ * Temperature and ratio are chosen on the same wheels as the recipe. They go
+ * into it on saving, and again when that coffee is picked later; grind is only
+ * a suggestion (the grinder is set by hand).
  */
 
-import { asciiName, formatRatio, type Recipe } from "./recipe";
+import { asciiName, coffeeKey, formatRatio, type Recipe } from "./recipe";
 import { inScale, type TempScale } from "./temp-scale";
 
 export type Taste = "sour" | "balanced" | "bitter";
@@ -61,12 +62,17 @@ export function grindTarget(r: Partial<Recipe>, delta: number | undefined): stri
 }
 
 /** Recipe for the next shot: temperature and ratio from the plan; grind stays as it is */
-export function applyPlan(base: Partial<Recipe>, plan: Pick<NextPlan, "temperature" | "ratio">): Partial<Recipe> {
+export function applyPlan(base: Partial<Recipe>, plan: Pick<NextPlan, "temperature" | "scale" | "ratio">): Partial<Recipe> {
   return {
     ...base,
-    ...(plan.temperature != null ? { temperature: plan.temperature } : {}),
+    ...(plan.temperature != null ? { temperature: plan.temperature, ...(plan.scale ? { scale: plan.scale } : {}) } : {}),
     ...(plan.ratio != null ? { ratio: plan.ratio } : {}),
   };
+}
+
+/** What a plan just saved changes in the recipe on screen; null when that is another coffee's (picked before the shot was rated) */
+export function planPatch(plan: NextPlan, recipe: Pick<Recipe, "coffee">): Partial<Recipe> | null {
+  return coffeeKey(plan.coffee) === coffeeKey(recipe.coffee ?? "") ? applyPlan({}, inScale(plan)) : null;
 }
 
 /** Lines describing the plan against the last shot ("94 → 95 °C", "1:2.5 → 1:3", "Grind finer than 140 µm") */

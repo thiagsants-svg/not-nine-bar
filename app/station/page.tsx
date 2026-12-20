@@ -65,7 +65,7 @@ import { isClickToStart, isExtracting, isHeating, isIdle, isPurgeWait, isPurging
 import {
   type Recipe, DEFAULT_RECIPE, beverageWeight, buildShotProfile, formatRatio, loadRecipe, MAX_FINAL_WEIGHT,
   maxYieldFor, overCapacity, pickBaseProfile, saveRecipe, retractionFor, retractionMlToMm, retractionMmToMl,
-  sortByMachineOrder, baseName, grindText, grinderFields, isMotto80, rememberBeans, rememberGrinder,
+  sortByMachineOrder, baseName, grindText, grinderFields, isMotto80, rememberBeans, rememberGrinder, sameCoffee,
 } from "@/lib/recipe";
 import { findLastShotForCoffee, logShotNotes, recentShotsForCoffee } from "@/lib/coffee-history";
 import { applyPlan, clearPlan, loadPlan } from "@/lib/next-plan";
@@ -191,9 +191,9 @@ export default function StationPage() {
     // Different machines: only a short code that can't be turned back into the serial (lib/usage.ts)
     if (counting() && !machineCounted()) getMachineInfo().then((m) => countMachine(m.serial)).catch(() => {});
   }, [connected]);
-  const { recentShots, nextPlan, setNextPlan, rateOpen, setRateOpen, showRecent, saveRating, lastFacts, lastCup, unrated, rateUnrated, skipRating } =
+  const { recentShots, nextPlan, setNextPlan, rateOpen, setRateOpen, rated, showRecent, saveRating, lastFacts, lastCup, unrated, rateUnrated, skipRating } =
     useShotRecord({
-      demo, profiles, recipe, brewing, data, linkRef, setError,
+      demo, profiles, recipe, brewing, data, linkRef, setError, onPlan: updateRecipe,
       // The machine is waiting for the purge tap after the shot
       purgeAsked: !brewing && isPurgeWait(status),
       // Auto purge, or a shot that ends with no purge: the rating still opens
@@ -405,6 +405,11 @@ export default function StationPage() {
   const sent = loadedParams && inScale(loadedParams, temps);
   const changedAfterSlide = tempView && sent != null
     && (sent.dose !== recipe.dose || sent.ratio !== recipe.ratio || sent.temperature !== recipe.temperature);
+  // The shot took what the Slide sent: from here on it says nothing about the next heating, which the dial can start too
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the machine's live state (an outside system)
+    if (brewing) setLoadedParams(null);
+  }, [brewing]);
   // Shot over (machine idle a while after the Station started it): the machine gets its own retraction back,
   // so shots started on the dial behave as the owner set them. Nothing is left changed for good.
   useEffect(() => {
@@ -554,18 +559,20 @@ export default function StationPage() {
         // The cup once the machine saved the shot (last drops in), else the last reading
         const w = lastCup ?? last?.weight ?? 0;
         const summary = last
-          ? `${w.toFixed(1)} g · ${fmtClock(last.t / 1000)}${recipe.dose > 0 ? ` · 1:${(w / recipe.dose).toFixed(2)}` : ""}`
+          ? `${w.toFixed(1)} g · ${fmtClock(last.t / 1000)}${rated.dose > 0 ? ` · 1:${(w / rated.dose).toFixed(2)}` : ""}`
           : "Shot done";
-        const recipeText = [`${recipe.dose} g`, formatRatio(recipe.ratio), `${recipe.temperature} °C`, grindText(recipe)]
+        const recipeText = [`${rated.dose} g`, formatRatio(rated.ratio), `${rated.temperature} °C`, grindText(rated)]
           .filter(Boolean).join(" · ");
-        return <ShotRating summary={summary} coffee={recipe.coffee} recipe={recipeText}
-          shotRecipe={{ ...recipe, ...grinderFields(recipe) }} weight={w}
+        return <ShotRating summary={summary} coffee={rated.coffee} recipe={recipeText}
+          shotRecipe={{ ...rated, ...grinderFields(rated) }} weight={w}
           deviceTds={deviceTds} difluid={difluid} difluidMeasuring={difluidMeasuring} difluidNoReply={difluidNoReply} onDifluid={difluidTap}
-          pastBrews={(recentShots ?? []).flatMap((s) => (s.tds != null && s.ey != null ? [{ tds: s.tds, ey: s.ey }] : []))} // Saved or skipped: back to the coffee's last shots, with the plan just decided
+          pastBrews={(recentShots ?? []).filter((s) => !rated.coffee || sameCoffee(s.coffee, rated.coffee))
+            .flatMap((s) => (s.tds != null && s.ey != null ? [{ tds: s.tds, ey: s.ey }] : []))}
           facts={lastFacts}
-          tdsEstimate={estimateTds({ coffee: recipe.coffee, dose: recipe.dose, ratio: recipe.ratio, cupWeight: w, grind: recipe.grindUm ?? recipe.grindSetting ?? null, seconds: last ? last.t / 1000 : null, barDown: data.find((d) => typeof d.barDown === "number")?.barDown ?? null, waterId: currentWaterId(), profile: profiles.find((x) => x.id === recipe.baseProfileId)?.name ?? null, temperature: recipe.temperature }, eyRefs)}
+          tdsEstimate={estimateTds({ coffee: rated.coffee, dose: rated.dose, ratio: rated.ratio, cupWeight: w, grind: rated.grindUm ?? rated.grindSetting ?? null, seconds: last ? last.t / 1000 : null, barDown: data.find((d) => typeof d.barDown === "number")?.barDown ?? null, waterId: currentWaterId(), profile: profiles.find((x) => x.id === rated.baseProfileId)?.name ?? null, temperature: rated.temperature }, eyRefs)}
           top={rateTop}
           aside={pistonPanel ? <PurgePiston {...pistonProps} className="min-h-0 min-w-0 flex-1 gap-3 p-3 landscape:flex-col portrait:gap-6" /> : undefined}
+          // Saved or skipped: back to the coffee's last shots, with the plan just decided (already in the recipe)
           onSkip={() => { skipRating(); setData([]); }}
           onSave={(...args) => { void saveRating(...args); setData([]); }} />;
       })()}

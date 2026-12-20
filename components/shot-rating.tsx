@@ -112,7 +112,7 @@ export function ShotRating({
   const oneTap = !details && !showTds && !point && !changedNext;
   const answer = (v: "yes" | "no") => { setTdsPref(v); setPref(v); };
   /** Something entered: a tap outside the card must not throw it away (wet hands slip) */
-  const touched = !!face || !!note.trim() || !!point || !!tdsShown.trim() || !!grind;
+  const touched = !!face || !!note.trim() || !!point || !!tdsShown.trim() || changedNext;
 
   const faceBtn = (f: Face, label: string, Icon: typeof Smile) => {
     const on = face === f;
