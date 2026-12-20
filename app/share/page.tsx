@@ -5,6 +5,7 @@ import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ProfileCurvePreview } from "@/components/charts/profile-curve-preview";
+import { ProfileTemp, ScaleName } from "@/components/machine-temp";
 import { ShotPlot } from "@/components/shot-charts";
 import { shotPoints } from "@/lib/coffee-history";
 import { ArrowLeft, Loader2, GitFork, Share2, Code, Thermometer, Weight, Clock, Droplets, Gauge } from "lucide-react";
@@ -116,7 +117,7 @@ function ShareContent() {
             {/* Key specs pills */}
             <div className="flex flex-wrap gap-2">
               <span className="flex items-center gap-1.5 text-xs rounded-full border border-[var(--ink)]/15 bg-[var(--ink)]/[0.05] px-2.5 py-1 text-[var(--ink)]/70">
-                <Thermometer className="h-3 w-3" />{profile.temperature}°C
+                <Thermometer className="h-3 w-3" /><span><ProfileTemp value={profile.temperature} />°C<ScaleName /></span>
               </span>
               <span className="flex items-center gap-1.5 text-xs rounded-full border border-[var(--ink)]/15 bg-[var(--ink)]/[0.05] px-2.5 py-1 text-[var(--ink)]/70">
                 <Weight className="h-3 w-3" />{profile.final_weight}g

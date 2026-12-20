@@ -17,6 +17,7 @@ import { useMachineStatus } from "@/lib/station/use-machine-status";
 import { useStationTheme } from "@/lib/station/use-theme";
 import { getSavedIp } from "@/lib/connection-store";
 import { countUse, countNewDevice } from "@/lib/usage";
+import { readMachineTemps } from "@/lib/machine-api";
 
 const noSubscribe = () => () => {};
 
@@ -43,6 +44,10 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
   const hasMachine = useSyncExternalStore(noSubscribe, () => !!getSavedIp(), () => true);
   // Anonymous count of devices using the app today (see lib/usage.ts)
   useEffect(() => { void countUse("d"); void countNewDevice(); }, []);
+  // The dial's temperature scale, for the shots and profiles these pages show (the Station reads it itself)
+  useEffect(() => {
+    if (!station && connected) readMachineTemps().catch(() => { /* the last one read stands */ });
+  }, [station, connected]);
 
   if (station) return <>{children}</>;
 

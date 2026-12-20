@@ -8,6 +8,7 @@
  * even for shots read without their curves.
  */
 
+import { hadScales, waterFor } from "./temp-scale";
 import type { ShotEntry, ShotFrame } from "./types";
 
 const KEY = "not9bar_bar_down_v1";
@@ -37,10 +38,10 @@ export function barDownAtStart(frames: ShotFrame[] | undefined): number | null {
   return null;
 }
 
-/** The shot's target temperature: the recipe's, as loaded on the machine */
+/** The shot's target in real °C, as the Bar down is: the profile's, as loaded on the machine (needs the shot's samples) */
 export function shotTarget(shot: ShotEntry): number | null {
   const t = Number(shot.profile?.temperature);
-  return Number.isFinite(t) && t > 0 ? t : null;
+  return Number.isFinite(t) && t > 0 ? waterFor(t, { supported: !!hadScales(shot.data) }) : null;
 }
 
 /** Ids already looked at (with or without a value): read once, not per shot */

@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, X, Check, Info } from "lucide-react";
 import { ProgramPanel } from "@/components/profile-program-view";
+import { ProfileTemp } from "@/components/machine-temp";
 import { getProfileImageUrl } from "@/lib/machine-api";
 import type { Profile } from "@/lib/types";
 import { safeColor } from "@/lib/safe-url";
@@ -120,7 +121,7 @@ export function ProfilePicker({
                     {p.name}
                   </p>
                   <p className="px-1 pb-0.5 text-xs text-white/85 [text-shadow:0_1px_2px_rgba(0,0,0,0.6)]">
-                    {p.temperature}°C · {p.final_weight}g
+                    <ProfileTemp value={p.temperature} />°C · {p.final_weight}g
                   </p>
                   {isSel && (
                     <span className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--on-primary)]">

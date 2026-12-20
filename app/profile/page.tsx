@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { setStationProfile } from "@/lib/recipe";
 import Link from "next/link";
 import { ProfileFingerprint } from "@/components/charts/profile-fingerprint";
+import { ProfileTemp } from "@/components/machine-temp";
 import { Loader2, ArrowLeft, Thermometer, Weight, User, GitFork, Code, ChevronDown } from "lucide-react";
 import { listProfiles, getHistory, computeShotStats } from "@/lib/machine-api";
 import { getSavedIp } from "@/lib/connection-store";
@@ -125,7 +126,7 @@ function ProfileDetailContent() {
             {/* Spec pills */}
             <div className="flex flex-wrap gap-2 mt-4">
               <span className="flex items-center gap-1.5 rounded-full border border-[var(--ink)]/15 bg-[var(--ink)]/[0.05] px-3 py-1 text-xs text-[var(--ink)]/85">
-                <Thermometer className="h-3 w-3" />{profile.temperature}°C
+                <Thermometer className="h-3 w-3" /><span><ProfileTemp value={profile.temperature} />°C</span>
               </span>
               <span className="flex items-center gap-1.5 rounded-full border border-[var(--ink)]/15 bg-[var(--ink)]/[0.05] px-3 py-1 text-xs text-[var(--ink)]/85">
                 <Weight className="h-3 w-3" />{profile.final_weight}g target

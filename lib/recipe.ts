@@ -7,12 +7,14 @@
  * saving anything on the machine.
  */
 
+import { fromMachine, machineTemps, toMachine, type TempScale } from "./temp-scale";
 import type { Profile } from "./types";
 
 export interface Recipe {
   baseProfileId: string | null;
   dose: number;        // g of ground coffee
-  temperature: number; // °C
+  temperature: number; // °C, as the machine's dial counts them
+  scale?: TempScale;   // the dial's scale when it was set (lib/temp-scale.ts)
   ratio: number;       // beverage = dose × ratio
   coffee?: string;     // beans in use (free text)
   grinder?: string;    // grinder model, e.g. "Motto 80"
@@ -312,10 +314,10 @@ export function shotDescription(r: Recipe): string {
   return join(recipe, room > 3 ? coffee : "", grind).slice(0, SHORT_DESCRIPTION_MAX);
 }
 
-/** Copy of the base profile with this shot's temperature and yield. */
-export function buildShotProfile(base: Profile, r0: Recipe): Profile {
+/** Copy of the base profile with this shot's yield and temperature, the latter as the machine's dial would store it. */
+export function buildShotProfile(base: Profile, r0: Recipe, temps = machineTemps()): Profile {
   // Whatever the recipe came from (wheels, a plan, a backup), only sane numbers reach the machine
-  const r = { ...r0, ...checkedRecipe(r0) };
+  const r = { ...r0, ...checkedRecipe({ ...r0, temperature: toMachine(r0.temperature, temps) }) };
   const copy: Profile = structuredClone(base);
   copy.temperature = r.temperature;
   copy.final_weight = Math.min(MAX_FINAL_WEIGHT, beverageWeight(r));
@@ -324,21 +326,33 @@ export function buildShotProfile(base: Profile, r0: Recipe): Profile {
   // coffee and grind split its stats into dozens of lines. The recipe rides in the description.
   copy.name = baseName(base.name);
   // Says where it came from, so anyone reading the shot (Meticulous support too) knows a third-party app loaded it
-  copy.display = { ...(copy.display ?? {}), shortDescription: shotDescription(r) };
+  // and the temperature reads as it was set
+  copy.display = { ...(copy.display ?? {}), shortDescription: shotDescription({ ...r, temperature: fromMachine(r.temperature, temps) }) };
   // Fields that describe the saved file, not the shot
   delete copy.isLast;
   delete copy.last_changed;
   return copy;
 }
 
+/** A profile's temperature for the recipe: the dial's number on Precise (87.7), whole degrees otherwise */
+export function profileTemp(profile: Profile, temps = machineTemps()): number | null {
+  const t = Number(profile.temperature);
+  if (!Number.isFinite(t)) return null;
+  const shown = fromMachine(t, temps);
+  return shown === t ? Math.round(t) : shown;
+}
+
 /**
  * Picking a profile as the recipe's base: it is designed for its own
  * temperature and yield, so the recipe takes them (the wheels can change them after).
  */
-export function profilePatch(profile: Profile, recipe: Pick<Recipe, "dose">): Partial<Recipe> {
+export function profilePatch(profile: Profile, recipe: Pick<Recipe, "dose">, temps = machineTemps()): Partial<Recipe> {
   const patch: Partial<Recipe> = { baseProfileId: profile.id };
   const t = Number(profile.temperature);
-  if (Number.isFinite(t) && t >= 70 && t <= 100) patch.temperature = Math.round(t);
+  if (Number.isFinite(t) && t >= 70 && t <= 100) {
+    patch.temperature = profileTemp(profile, temps)!;
+    patch.scale = temps.scale;
+  }
   const fw = Number(profile.final_weight);
   if (Number.isFinite(fw) && fw > 0 && recipe.dose > 0) {
     const want = fw / recipe.dose;

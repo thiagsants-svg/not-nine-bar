@@ -21,6 +21,7 @@ import {
   localNetworkRequestInit,
 } from "./local-network";
 import { cupWeight } from "./cup-weight";
+import { noteMachineTemps, type MachineTemps } from "./temp-scale";
 import { authHeaders, markUnauthorized } from "./machine-auth";
 
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -68,12 +69,32 @@ async function apiFetch<T>(path: string, options?: RequestInit, timeoutMs = DEFA
 
 // ── Machine info ─────────────────────────────────────────────
 
-export async function getMachineInfo(): Promise<MachineInfo> {
-  return apiFetch<MachineInfo>("/machine");
+let infoAsked: Promise<MachineInfo> | null = null;
+/** Several parts of a page ask at once on connecting, and it takes the machine a third of a second: one request answers all */
+export function getMachineInfo(): Promise<MachineInfo> {
+  return infoAsked ??= apiFetch<MachineInfo>("/machine").finally(() => { infoAsked = null; });
+}
+
+/** Its controller answers a little after the machine's software starts: until then the version is missing, and the scales are said not to be there */
+export function stillStarting(i: MachineInfo): boolean {
+  return !i.firmware && i.temperature_controls_supported != null;
 }
 
 export async function getSettings(): Promise<MachineSettings> {
   return apiFetch<MachineSettings>("/settings");
+}
+
+/**
+ * How the machine counts temperatures right now (lib/temp-scale.ts), read only
+ * and kept on this device. Throws when it can't tell, so a temperature is never
+ * sent in the wrong scale.
+ */
+export async function readMachineTemps(): Promise<MachineTemps> {
+  const [info, settings] = await Promise.all([getMachineInfo(), getSettings().catch(() => null)]);
+  if (stillStarting(info)) throw new Error("the machine is still starting, try again in a moment");
+  const temps = noteMachineTemps(info, settings);
+  if (temps.supported && !settings) throw new Error("couldn't read its temperature scale, try again");
+  return temps;
 }
 
 /**

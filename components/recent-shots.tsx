@@ -20,6 +20,7 @@ import type { CoffeeLastShot } from "@/lib/coffee-history";
 import { planLines, TASTE_LABEL, type NextPlan } from "@/lib/next-plan";
 import { formatRatio } from "@/lib/recipe";
 import { TEMP_LABEL } from "@/lib/station/readings";
+import { useMachineTemps } from "@/lib/use-machine-temps";
 
 // One clock for the whole app (it rounds first: 59.6 s is "1:00", not "0:60")
 import { fmtClock } from "@/lib/station/format";
@@ -78,6 +79,7 @@ export function RecentShots({
   const [open, setOpen] = useState<string | null>(shots?.[0] ? keyOf(shots[0]) : null);
   /** The profile's tip: two lines, all of it on a tap */
   const [tipOpen, setTipOpen] = useState(false);
+  const { supported: hasScales } = useMachineTemps();
   const name = coffee?.trim();
   const planHere = plan && sameCoffee(plan.coffee, name) ? plan : null;
   const lastRecipe = shots?.[0]?.patch;
@@ -110,7 +112,7 @@ export function RecentShots({
           <RefreshCw className="ml-3 h-4 w-4 shrink-0 text-[var(--accent)]" />
           <span className="min-w-0 flex-1 px-2 py-1.5 text-[var(--ink)]/85">
             <b>Machine updated</b> ({machineUpdate.to}): the heating forecast relearns over the next 3 heatings.
-            On the first shot, check the recipe loads, the retraction comes back after and the console shows the stages.
+            On the first shot, check the recipe loads{hasScales ? " and the dial shows its temperature" : ""}, the retraction comes back after and the console shows the stages.
           </span>
           <button type="button" aria-label="Dismiss" title="Dismiss" onClick={machineUpdate.onDismiss}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--ink)]/60 active:bg-[var(--ink)]/10">

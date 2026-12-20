@@ -12,7 +12,7 @@ import type { HeatPoint, ShotPoint } from "@/components/shot-charts";
 import { groupOvershoots, heatGoal, heatVersion, learnPool, overshootsNow, loadHeatRuns, stampFirmware, stepHeatRun, type HeatPool, type HeatRun, type KettleAtStart } from "@/lib/heat-log";
 import { getKettleIp, readKettle, validKettleHost } from "@/lib/kettle";
 import { barDownGo, type AutoBrew } from "@/lib/station/auto-brew";
-import { getMachineInfo } from "@/lib/machine-api";
+import { getMachineInfo, stillStarting } from "@/lib/machine-api";
 import { connectSocket, disconnectSocket, refreshNow } from "@/lib/machine-socket";
 import { executeAction, type MachineNotification } from "@/lib/machine-api";
 import { getSavedIp } from "@/lib/connection-store";
@@ -20,12 +20,14 @@ import { settleState, type SettlePoint, type SettleState } from "@/lib/station/s
 import { isClickToStart, isExtracting, isHeating, isIdle, isPurging, isWaitingForWater } from "@/lib/brew-state";
 import { explainError, gravFlow, groupTempsFor, heaterCurrentFor, heaterPowerFor } from "@/lib/station/format";
 import { readingsOf } from "@/lib/station/readings";
+import { inRealDegrees } from "@/lib/temp-scale";
+import { useMachineTemps } from "@/lib/use-machine-temps";
 import type { ActionType, LiveStatus, LiveTemperatures } from "@/lib/types";
 
 export function useMachineLive({
   onNotice, setError, setBusy, setTargetWeight, autoBrewRef, startedAtRef, onAutoBrewUsed, loadedRecipeRef,
 }: {
-  /** The recipe profile this page loaded (its name and temperature): the heating's goal while it is the one loaded */
+  /** The recipe profile this page loaded (its name and water temperature): the heating's goal while it is the one loaded */
   loadedRecipeRef: MutableRefObject<{ name: string; temp: number } | null>;
   /** Auto brew just tapped Brew: it's for one shot, so the page turns it off */
   onAutoBrewUsed?: () => void;
@@ -62,8 +64,10 @@ export function useMachineLive({
   const [settle, setSettle] = useState<SettleState | null>(null);
   /** Latest group temperatures from the machine's "sensors" event. */
   const groupTempsRef = useRef<Partial<LiveTemperatures>>({});
-  /** This machine's firmware runs the group past the target on purpose (stored heat): no Bar down ready */
-  const [storedHeat, setStoredHeat] = useState(false);
+  /** This machine's firmware runs the group past the target on purpose (stored heat): no Bar down ready. Seen in its heatings… */
+  const [overshoots, setOvershoots] = useState(false);
+  // …and the controllers with the two temperature scales all heat that way
+  const storedHeat = useMachineTemps().supported || overshoots;
   const storedHeatRef = useRef(false);
   useEffect(() => { storedHeatRef.current = storedHeat; }, [storedHeat]);
   /** The piston's position (mm), kept only while the machine purges: it changes several times a second */
@@ -99,7 +103,9 @@ export function useMachineLive({
         groupTempsRef.current = g;
         if (isPurging(statusRef.current) && typeof g.m_pos === "number") setPistonPos(g.m_pos);
       },
-      status: (s) => {
+      status: (raw) => {
+        // Real °C from here on, whatever scale the dial shows
+        const s = inRealDegrees(raw, groupTempsRef.current);
         setStatus(s);
         statusRef.current = s;
         if (!isPurging(s)) setPistonPos(null);
@@ -222,40 +228,37 @@ export function useMachineLive({
 
   // Heating forecast vs reality, logged on this device (lib/heat-log.ts); live machine only, not the demo
   const heatRunRef = useRef<HeatRun | null>(null);
-  /** The machine's mains voltage and software version, read once (GET /machine) */
+  /** The machine's mains voltage and software version (GET /machine) */
   const voltageRef = useRef<number | undefined>(undefined);
   const firmwareRef = useRef<string | undefined>(undefined);
+  /** The heating the version was last read for */
+  const versionForRef = useRef<number | null>(null);
   /** Past heatings the forecast learns from: picked once per heating (and again once the version is known) */
   const poolKeyRef = useRef("");
   /** The kettle read near the start of each heating (read only, when its address is set); a few tries, it doesn't always answer */
   const kettleRef = useRef<{ start: number; tries: number; lastTry: number; busy: boolean; got?: KettleAtStart }>({ start: 0, tries: 0, lastTry: 0, busy: false });
   const [heatPool, setHeatPool] = useState<HeatPool | null>(null);
-  /** The mains voltage the machine is set to (for the heater's watts), once known */
-  const [voltage, setVoltage] = useState<number | null>(null);
+  async function readVersion() {
+    const i = await getMachineInfo();
+    if (stillStarting(i)) return;
+    voltageRef.current = i.mainVoltage || undefined;
+    firmwareRef.current = heatVersion(i);
+    if (firmwareRef.current) stampFirmware(firmwareRef.current);
+    setOvershoots(groupOvershoots(loadHeatRuns(), firmwareRef.current));
+  }
   // The version on connecting, so the Station knows the firmware before any heating
   useEffect(() => {
-    if (!connected || voltageRef.current !== undefined) return;
-    voltageRef.current = 0; // asked once
-    getMachineInfo().then((i) => {
-      voltageRef.current = i.mainVoltage || 0;
-      setVoltage(i.mainVoltage || null);
-      firmwareRef.current = heatVersion(i);
-      if (firmwareRef.current) stampFirmware(firmwareRef.current);
-      setStoredHeat(groupOvershoots(loadHeatRuns(), firmwareRef.current));
-    }).catch(() => { voltageRef.current = undefined; });
+    if (connected) readVersion().catch(() => { /* read again when a heating starts */ });
   }, [connected]);
 
   useEffect(() => {
     const start = heatStartRef.current;
     if (start == null) return;
-    if (!storedHeatRef.current && firmwareRef.current && overshootsNow(heatSamples, heatTarget)) setStoredHeat(true);
-    if (voltageRef.current === undefined) {
-      voltageRef.current = 0; // asked once
-      getMachineInfo().then((i) => {
-        voltageRef.current = i.mainVoltage || 0;
-        firmwareRef.current = heatVersion(i);
-        if (firmwareRef.current) stampFirmware(firmwareRef.current);
-      }).catch(() => { voltageRef.current = undefined; });
+    if (!storedHeatRef.current && firmwareRef.current && overshootsNow(heatSamples, heatTarget)) setOvershoots(true);
+    // Once per heating: the machine can have updated itself with this page open
+    if (versionForRef.current !== start) {
+      versionForRef.current = start;
+      readVersion().catch(() => { versionForRef.current = null; });
     }
     let pool = heatPool;
     const key = `${start}|${firmwareRef.current ?? ""}`;
@@ -287,7 +290,7 @@ export function useMachineLive({
             startedSecBefore: Math.round((start - ph.first) / 1000),
           }
         : undefined,
-      voltage: voltageRef.current || undefined,
+      voltage: voltageRef.current,
       firmware: firmwareRef.current,
       pool,
       profile: statusRef.current?.loaded_profile ?? undefined,
@@ -310,7 +313,7 @@ export function useMachineLive({
 
   return {
     connected, status, statusRef, preheatLeft, data, setData, grav, heatSamples, setHeatSamples, settle,
-    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, voltage, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
+    preShot, setTemp, setSetTemp, heatTarget, heatPool, storedHeat, elapsed, setElapsed, autoFiredRef, pistonPos, setPistonPos,
   };
 }
 

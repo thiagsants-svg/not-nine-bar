@@ -7,6 +7,7 @@
  */
 
 import { asciiName, formatRatio, type Recipe } from "./recipe";
+import { inScale, type TempScale } from "./temp-scale";
 
 export type Taste = "sour" | "balanced" | "bitter";
 /** Which way to move the grinder next time; how much is up to you */
@@ -18,6 +19,8 @@ export interface NextPlan {
   taste?: Taste;
   /** Absolute values for the next shot (absent = unchanged) */
   temperature?: number;
+  /** The dial's scale when the temperature was chosen (lib/temp-scale.ts) */
+  scale?: TempScale;
   ratio?: number;
   /** Grind finer or coarser next time (no amount: the grinder is set by hand) */
   grind?: GrindDir;
@@ -99,7 +102,8 @@ export function savePlan(plan: NextPlan): void {
 
 export function loadPlan(coffee: string | undefined): NextPlan | null {
   if (!coffee?.trim()) return null;
-  return readAll()[keyOf(coffee)] ?? null;
+  const plan = readAll()[keyOf(coffee)];
+  return plan ? inScale(plan) : null;
 }
 
 /** The plan was used: a new shot of that coffee started */

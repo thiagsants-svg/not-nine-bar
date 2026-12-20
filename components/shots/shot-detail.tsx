@@ -23,6 +23,8 @@ import { ShotFactsList } from "@/components/shots/shot-facts";
 import { StageTable } from "@/components/shots/stage-table";
 import { CompareView, ComparePicker, type ShotPick } from "@/components/shots/compare-view";
 import { stageSummary } from "@/lib/stage-summary";
+import { shotTarget } from "@/lib/bar-down";
+import { hadScales } from "@/lib/temp-scale";
 import { rateShot } from "@/lib/machine-api";
 import { getShotNote, getShotPlan, saveShotNote } from "@/lib/shot-notes";
 import { composeShotNote } from "@/lib/shot-record";
@@ -66,6 +68,8 @@ export function ShotDetail({ shot, row, pastBrews, face, onFace, onSaved, onBack
   const points = shotPoints(shot);
   const facts = shotFacts(shot.data ?? [], shot.profile?.stages ?? []);
   const actualRatio = p.dose ? s.weight / p.dose : null;
+  /** The water's target in real °C, to compare the Bar down with */
+  const target = hadScales(shot.data) ? shotTarget(shot) : p.temperature ?? null;
   const stages = stageSummary(shot.data ?? [], shot.profile);
   const versus = compareId ? others.find((o) => o.row.id === compareId) ?? null : null;
   const [picking, setPicking] = useState(false);
@@ -105,7 +109,7 @@ export function ShotDetail({ shot, row, pastBrews, face, onFace, onSaved, onBack
         {tile("Dose", p.dose != null ? `${p.dose} g` : "—")}
         {tile("Ratio", p.ratio != null ? formatRatio(p.ratio) : "—", actualRatio ? `came out 1:${actualRatio.toFixed(2)}` : null)}
         {tile("Temp", p.temperature != null ? `${p.temperature} °C` : "—",
-          s.barDown != null ? `Bar down at start ${s.barDown.toFixed(1)}${p.temperature != null ? ` (${s.barDown - p.temperature >= 0 ? "+" : "−"}${Math.abs(s.barDown - p.temperature).toFixed(1)})` : ""}` : null)}
+          s.barDown != null ? `Bar down at start ${s.barDown.toFixed(1)}${target != null ? ` (${s.barDown - target >= 0 ? "+" : "−"}${Math.abs(s.barDown - target).toFixed(1)})` : ""}` : null)}
         {tile("Grind", grindText(s) ?? "—",
           [p.feed != null ? `feed ${p.feed}` : null, p.rpm != null ? `${p.rpm} rpm` : null, p.grinder ?? null].filter(Boolean).join(" · ") || null)}
         {tile("In the cup", `${s.weight.toFixed(1)} g`)}

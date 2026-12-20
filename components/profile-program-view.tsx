@@ -7,6 +7,7 @@
 
 import { ArrowRight, X } from "lucide-react";
 import { ProfileCurvePreview } from "@/components/charts/profile-curve-preview";
+import { ProfileTemp } from "@/components/machine-temp";
 import { profileProgram, type StageProgram } from "@/lib/profile-program";
 import type { Profile } from "@/lib/types";
 
@@ -54,7 +55,7 @@ export function ProgramPanel({
         <div className="min-w-0">
           <p className="truncate text-xl font-bold text-[var(--ink)]">{profile.name}</p>
           <p className="text-sm text-[var(--ink)]/70">
-            {profile.author ? `${profile.author} · ` : ""}{profile.temperature}°C · {profile.final_weight}g · {program.length} stages
+            {profile.author ? `${profile.author} · ` : ""}<ProfileTemp value={profile.temperature} />°C · {profile.final_weight}g · {program.length} stages
           </p>
         </div>
         <button onClick={onClose} aria-label="Close"

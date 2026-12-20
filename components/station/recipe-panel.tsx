@@ -13,8 +13,10 @@ import { ProfilePicker } from "@/components/profile-picker";
 import { WheelPicker } from "@/components/wheel-picker";
 import {
   type GrinderFields, type Recipe, RATIO_PRESETS, beverageWeight, formatRatio, maxYieldFor, overCapacity,
-  GRINDER_DEFAULTS, isMotto80, profilePatch, recentGrinders,
+  GRINDER_DEFAULTS, isMotto80, profilePatch, profileTemp, recentGrinders,
 } from "@/lib/recipe";
+import { scaleName } from "@/lib/temp-scale";
+import { useMachineTemps } from "@/lib/use-machine-temps";
 import type { LinkState } from "@/lib/motto80";
 import { activeBeans } from "@/lib/coffees";
 import { CoffeeSheet } from "@/components/coffee-sheet";
@@ -53,8 +55,11 @@ export function RecipePanel({
   /** Full list of recent coffees (the keyboard's suggestions only show matches) */
   const [beansOpen, setBeansOpen] = useState(false);
   const motto = isMotto80(recipe.grinder);
+  const temps = useMachineTemps();
   // The temperature the profile was designed for, shown when the recipe runs it at another
-  const profileTemp = Number.isFinite(Number(base?.temperature)) ? Math.round(Number(base?.temperature)) : null;
+  const designed = base ? profileTemp(base, temps) : null;
+  /** Machines with two temperature scales: which one the number is in, as on the dial */
+  const scale = scaleName(temps);
   return (
     <div className="order-1 portrait:col-span-2 side:col-span-2 side:min-h-0 side:overflow-y-auto space-y-2 side:space-y-1.5 border-t-2 border-[var(--ink)] pt-2.5">
       <ProfilePicker
@@ -73,7 +78,9 @@ export function RecipePanel({
           { key: "dose", label: "Dose", val: fmtDose(recipe.dose), unit: "g", wheelLabel: "Dose (g)", items: DOSES, format: fmtDose },
           { key: "ratio", label: overCapacity(recipe) ? `⚠ max ~${maxYieldFor(recipe.dose)} g` : "Ratio", val: formatRatio(recipe.ratio), unit: `= ${beverageWeight(recipe)} g`, wheelLabel: "Ratio",
             items: RATIO_PRESETS, format: (v: number) => `${formatRatio(v)}${overCapacity({ dose: recipe.dose, ratio: v }) ? " ⚠" : ""}` },
-          { key: "temperature", label: profileTemp != null && Math.abs(profileTemp - recipe.temperature) >= 1 ? `Temp · profile ${profileTemp}` : "Temp", val: String(recipe.temperature), unit: "°C", wheelLabel: "Temp (°C)", items: TEMPS, format: String },
+          // On its side the tile is narrow: shorter texts, so they stay on one line
+          { key: "temperature", label: designed != null && Math.abs(designed - recipe.temperature) >= 1 ? <><span className="landscape:hidden">Temp · </span>Profile {designed}</> : "Temp",
+            val: String(recipe.temperature), unit: scale ? <><span className="landscape:hidden">°C </span>{scale}</> : "°C", wheelLabel: scale ? `${scale} °C` : "Temp (°C)", items: TEMPS, format: String },
         ] as const).map((t) => (
           <div key={t.key} className="relative min-w-0">
             <button type="button" disabled={!editable} onClick={() => setWheel(wheel === t.key ? null : t.key)}

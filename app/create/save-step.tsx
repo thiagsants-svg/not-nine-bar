@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { CheckCircle2, AlertCircle, Loader2, Copy, Coffee } from "lucide-react";
 import { stagesToOEPF } from "@/lib/profile-builder";
-import { saveProfile, loadProfileInline } from "@/lib/machine-api";
+import { saveProfile, loadProfileInline, readMachineTemps } from "@/lib/machine-api";
+import { toMachine } from "@/lib/temp-scale";
+import { useMachineTemps } from "@/lib/use-machine-temps";
+import { ScaleName } from "@/components/machine-temp";
 import { getSavedIp } from "@/lib/connection-store";
 import type { ProfileBasics, StageConfig } from "@/lib/profile-builder";
 
@@ -27,7 +30,9 @@ export function SaveStep({ basics, stages, onBack, onDone }: Props) {
   const [copied, setCopied] = useState(false);
   const [loadAfterSave, setLoadAfterSave] = useState(false);
 
-  const profile = stagesToOEPF(basics, stages);
+  // The file carries the temperature as the machine's dial would store it
+  const temps = useMachineTemps();
+  const profile = { ...stagesToOEPF(basics, stages), temperature: toMachine(basics.temperature, temps) };
   const totalSec = stages.reduce((n, s) => n + s.duration, 0);
   const hasMachine = Boolean(getSavedIp());
 
@@ -41,8 +46,9 @@ Loading starts it: the machine heats and waits for you.`
     if (!window.confirm(ask)) return;
     setState("saving");
     try {
-      await saveProfile(profile);
-      if (loadAfterSave) await loadProfileInline(profile);
+      const temperature = toMachine(basics.temperature, await readMachineTemps());
+      await saveProfile({ ...profile, temperature });
+      if (loadAfterSave) await loadProfileInline({ ...profile, temperature });
       setState("done");
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : "Failed to save");
@@ -121,7 +127,7 @@ Loading starts it: the machine heats and waits for you.`
               )}
             </div>
             <div className="text-right shrink-0 space-y-0.5">
-              <p className="text-sm font-mono text-[var(--ink)]/70">{basics.temperature}°C</p>
+              <p className="text-sm font-mono text-[var(--ink)]/70">{basics.temperature}°C<ScaleName /></p>
               <p className="text-sm font-mono text-[var(--ink)]/70">{basics.targetWeight}g</p>
               <p className="text-xs font-mono text-[var(--ink)]/60">~{totalSec}s</p>
             </div>

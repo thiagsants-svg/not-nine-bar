@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Profile } from "@/lib/types";
+import { ProfileTemp } from "./machine-temp";
 import { ProfileCurvePreview } from "./charts/profile-curve-preview";
 import { ProfileFingerprint } from "./charts/profile-fingerprint";
 import { getSavedIp } from "@/lib/connection-store";
@@ -69,7 +70,7 @@ export function ProfileCard({ profile, href, onUse }: ProfileCardProps) {
 
         {/* What it's designed for, one line */}
         <p className="text-sm tabular-nums text-[var(--ink)]/70">
-          {profile.temperature} °C · {profile.final_weight} g · {profile.stages?.length ?? 0} stages
+          <ProfileTemp value={profile.temperature} /> °C · {profile.final_weight} g · {profile.stages?.length ?? 0} stages
         </p>
 
         {onUse && (

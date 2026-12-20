@@ -6,6 +6,7 @@ import { useRequireConnection } from "@/lib/connection-store";
 import { Coffee } from "lucide-react";
 import {
   TEMPLATES, DEFAULT_BASICS, simulateStages, type ProfileBasics, type StageConfig, type Template } from "@/lib/profile-builder";
+import { ScaleName } from "@/components/machine-temp";
 import { BuildStep } from "./build-step";
 import { SaveStep } from "./save-step";
 
@@ -109,7 +110,7 @@ function TemplateStep({
               className="w-full rounded-xl border border-[var(--ink)]/15 bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 placeholder:text-[var(--ink)]/60" />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs text-[var(--ink)]/70">Temperature — {basics.temperature}°C</label>
+            <label className="text-xs text-[var(--ink)]/70">Temperature — {basics.temperature}°C<ScaleName /></label>
             <input type="range" min={80} max={100} step={1} value={basics.temperature}
               onChange={(e) => setBasics({ ...basics, temperature: Number(e.target.value) })}
               className="w-full h-1 accent-[var(--ink)]" />

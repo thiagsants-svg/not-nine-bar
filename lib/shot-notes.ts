@@ -5,11 +5,12 @@
  */
 
 import type { NextPlan } from "./next-plan";
+import { inScale } from "./temp-scale";
 
 const STORAGE_KEY = "metbarista_shot_notes";
 
 /** What was decided after tasting a shot */
-export type ShotPlan = Pick<NextPlan, "taste" | "temperature" | "ratio" | "grind" | "grindWas" | "grindDelta" | "point">;
+export type ShotPlan = Pick<NextPlan, "taste" | "temperature" | "scale" | "ratio" | "grind" | "grindWas" | "grindDelta" | "point">;
 
 type NoteRecord = { rating: number; note: string; savedAt: number; plan?: ShotPlan };
 type NotesStore = Record<number, NoteRecord>;
@@ -43,7 +44,8 @@ export function saveShotNote(timestamp: number, rating: number, note: string): v
 
 /** The next-shot plan decided after tasting this shot, if one was saved with it */
 export function getShotPlan(timestamp: number): ShotPlan | null {
-  return readStore()[timestamp]?.plan ?? null;
+  const plan = readStore()[timestamp]?.plan;
+  return plan ? inScale(plan) : null;
 }
 
 export function saveShotPlan(timestamp: number, plan: ShotPlan): void {

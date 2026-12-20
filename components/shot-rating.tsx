@@ -28,7 +28,7 @@ import {
 import { extractionYield, formatRatio, RATIO_PRESETS, type Recipe } from "@/lib/recipe";
 
 export type Face = "like" | "dislike";
-export type PlanChoice = Pick<NextPlan, "taste" | "temperature" | "ratio" | "grind" | "grindWas" | "point">;
+export type PlanChoice = Pick<NextPlan, "taste" | "temperature" | "scale" | "ratio" | "grind" | "grindWas" | "point">;
 
 const TEMPS = Array.from({ length: 31 }, (_, i) => 70 + i);
 const nearest = (items: number[], v: number) => items.reduce((b, x) => (Math.abs(x - v) < Math.abs(b - v) ? x : b), items[0]);
@@ -73,7 +73,8 @@ export function ShotRating({
   const [point, setPoint] = useState<CompassPoint | null>(null);
   const taste = point ? compassTaste(point) : null;
   const body = point ? compassBody(point) : undefined;
-  const [temp, setTemp] = useState(nearest(TEMPS, shotRecipe.temperature ?? 94));
+  // As it was, even between two marks of the wheel (87.7): untouched, it plans no change
+  const [temp, setTemp] = useState(shotRecipe.temperature ?? 94);
   const [ratio, setRatio] = useState(nearest(RATIO_PRESETS, shotRecipe.ratio ?? 2));
   /** Finer or coarser next time, no amount: you set the grinder */
   const [grind, setGrind] = useState<GrindDir | undefined>(undefined);
@@ -97,7 +98,7 @@ export function ShotRating({
   const plan: PlanChoice | null = (taste || changedNext) ? {
     ...(taste ? { taste } : {}),
     ...(point ? { point: { x: Math.round(point.x * 100) / 100, y: Math.round(point.y * 100) / 100 } } : {}),
-    ...(temp !== shotRecipe.temperature ? { temperature: temp } : {}),
+    ...(temp !== shotRecipe.temperature ? { temperature: temp, scale: shotRecipe.scale } : {}),
     ...(ratio !== shotRecipe.ratio ? { ratio } : {}),
     ...(grind ? { grind, ...(grindWas ? { grindWas } : {}) } : {}),
   } : null;
@@ -276,7 +277,7 @@ export function ShotRating({
               {taste && compassHint(taste, body) && <span className="ml-2 text-sm font-normal normal-case tracking-normal">{compassHint(taste, body)}</span>}
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-3 lg:landscape:grid-cols-2 short:grid-cols-2">
-              {tile("temp", "Temp (°C)", `${temp} °C`, temp !== shotRecipe.temperature, TEMPS, temp, String, setTemp)}
+              {tile("temp", "Temp (°C)", `${temp} °C`, temp !== shotRecipe.temperature, TEMPS, nearest(TEMPS, temp), String, setTemp)}
               {tile("ratio", "Ratio", formatRatio(ratio), ratio !== shotRecipe.ratio, RATIO_PRESETS, ratio, formatRatio, setRatio)}
               <div role="group" aria-label="Grind next time"
                 className={`col-span-2 flex h-16 flex-col rounded-md border md:col-span-1 lg:landscape:col-span-2 short:col-span-2 ${grind ? "border-2 border-[var(--accent)]" : "border-[var(--ink)]/20"}`}>
@@ -314,7 +315,7 @@ export function ShotRating({
             className="h-12 rounded-md border border-[var(--ink)]/20 text-base font-semibold text-[var(--ink)]/80 active:scale-[0.98]">
             Skip
           </button>
-          {!oneTap && <button type="button" disabled={!face && !note.trim() && !taste && tds == null}
+          {!oneTap && <button type="button" disabled={!face && !note.trim() && !plan && tds == null}
             onClick={() => onSave(face, note.trim(), plan, tds, body)}
             className="h-12 rounded-md bg-[var(--primary)] text-base font-bold text-[var(--on-primary)] active:scale-[0.98] disabled:opacity-40">
             Save

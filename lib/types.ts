@@ -180,6 +180,8 @@ export interface MachineInfo {
   image_build_channel: string;
   image_version: string;
   manufacturing: boolean;
+  /** Its controller has the two temperature scales (lib/temp-scale.ts); absent on older software */
+  temperature_controls_supported?: boolean;
 }
 
 // ============================================================
@@ -198,6 +200,8 @@ export interface MachineSettings {
   profile_order: string[];
   time_zone: string;
   ssh_enabled: boolean;
+  /** The dial's Temperature mode, "classic" or "precise"; absent on older software */
+  temperature_scale?: string;
 }
 
 // ============================================================
@@ -249,7 +253,7 @@ export interface LiveStatus {
     p?: number;  // pressure bar
     f?: number;  // flow ml/s
     w?: number;  // weight g
-    t?: number;  // group (tube) temp °C
+    t?: number;  // group (tube) temp °C, in the dial's scale (lib/temp-scale.ts)
     g?: number;  // gravimetric flow g/s, computed by the machine
   };
   /** Targets of the running stage, e.g. { active: "pressure", pressure: 9 } */
@@ -275,4 +279,6 @@ export interface LiveTemperatures {
   bh_pwr?: number;
   /** The heater's current, A; only in the "sensors" event */
   bh_cur?: number;
+  /** The water's real temperature, whatever the dial's scale; "NaN" (text) on a controller without scales */
+  t_precise?: number | string;
 }

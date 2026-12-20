@@ -19,6 +19,8 @@ import type { AiSetup } from "./ai";
 import { PREP_OPTIONS } from "./ai";
 import { firstDropsAt } from "./shot-facts";
 import { waterById, waterText } from "./water";
+import { shotTarget } from "./bar-down";
+import { hadScales, realWater, waterFor } from "./temp-scale";
 import type { Profile, ShotFrame } from "./types";
 
 export interface ReviewShot {
@@ -40,7 +42,10 @@ export function shotDigest(x: ReviewShot, opts: { stages?: boolean; tdsEstimate?
   const when = new Date(sum.when).toISOString().slice(0, 16).replace("T", " ");
   lines.push(`Shot ${when} · coffee: ${sum.coffee || "not set"} · profile: ${sum.profileName || shot.profile?.name || "?"}`);
   const grind = p.grindUm != null ? `${p.grindUm} µm${p.grinder ? ` (${p.grinder})` : ""}` : p.grindSetting != null ? `setting ${p.grindSetting}${p.grinder ? ` (${p.grinder})` : ""}` : "not recorded";
-  lines.push(`Recipe: dose ${p.dose ?? "?"} g · ratio ${p.ratio != null ? formatRatio(p.ratio) : "?"} · temperature ${p.temperature ?? "?"} °C · grind ${grind}`);
+  // The dial's Classic scale isn't the water's temperature: say both
+  const target = hadScales(shot.data) ? shotTarget(shot) : p.temperature ?? null;
+  const real = target != null && p.temperature != null && Math.abs(target - p.temperature) > 0.1 ? ` on the machine's own scale (${target} °C of water)` : "";
+  lines.push(`Recipe: dose ${p.dose ?? "?"} g · ratio ${p.ratio != null ? formatRatio(p.ratio) : "?"} · temperature ${p.temperature ?? "?"} °C${real} · grind ${grind}`);
   const actual = p.dose ? ` (1:${(sum.weight / p.dose).toFixed(2)})` : "";
   lines.push(`Result: ${r1(sum.weight)} g in the cup${actual} in ${clock(sum.seconds)}`);
   const water = waterById(sum.waterId ?? null);
@@ -49,7 +54,7 @@ export function shotDigest(x: ReviewShot, opts: { stages?: boolean; tdsEstimate?
   if (style) lines.push(`Profile style, from how the shot ran: ${STYLE_LABEL[style]}`);
   const drops = firstDropsAt(shot.data ?? []);
   if (drops != null) lines.push(`First drops (2 g in the cup) at ${drops} s`);
-  if (sum.barDown != null) lines.push(`Group's lowest thermometer (Bar down, by the puck) when the shot started: ${sum.barDown.toFixed(1)} °C${p.temperature != null ? ` (target ${p.temperature} °C)` : ""}. The barista suspects a cold group gives worse shots; it is a hypothesis under test, not an established cause: don't blame a shot on it without other signs.`);
+  if (sum.barDown != null) lines.push(`Group's lowest thermometer (Bar down, by the puck) when the shot started: ${sum.barDown.toFixed(1)} °C${target != null ? ` (target ${target} °C)` : ""}. The barista suspects a cold group gives worse shots; it is a hypothesis under test, not an established cause: don't blame a shot on it without other signs.`);
   if (notes.tds != null) lines.push(`Refractometer: TDS ${notes.tds}%${notes.ey != null ? `, EY ${notes.ey}%` : ""}`);
   // Only a real reading goes to the AI: the on-screen estimate is our own idea, not a recognised measure
   const verdict = [x.face === "like" ? "liked it" : x.face === "dislike" ? "didn't like it" : null, compassText(notes.taste, notes.body) || null]
@@ -82,11 +87,11 @@ export function shotDigest(x: ReviewShot, opts: { stages?: boolean; tdsEstimate?
   return lines.join("\n");
 }
 
-/** The profile as the machine ran it: every stage with its targets, limits and exit triggers (no pictures) */
-export function profileForAi(profile: Profile | undefined): string | null {
+/** The profile as the machine ran it: water temperature, and every stage with its targets, limits and exit triggers (no pictures) */
+export function profileForAi(profile: Profile | undefined, frames?: ShotFrame[]): string | null {
   if (!profile?.stages?.length) return null;
   return JSON.stringify({
-    name: profile.name, temperature: profile.temperature, final_weight: profile.final_weight,
+    name: profile.name, temperature: waterFor(profile.temperature, { supported: !!hadScales(frames) }), final_weight: profile.final_weight,
     variables: (profile.variables ?? []).map((v) => ({ name: v.name, key: v.key, value: v.value })),
     stages: profile.stages.map((st) => ({
       name: st.name, type: st.type, dynamics: st.dynamics, limits: st.limits ?? [], exit_triggers: st.exit_triggers,
@@ -103,7 +108,7 @@ export function traceForAi(frames: ShotFrame[]): string | null {
     if (f.time / 1000 < next) continue;
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
     const sens = f.sensors as Record<string, unknown> | undefined;
-    rows.push([Math.round(f.time / 1000), n(f.shot?.pressure), n(f.shot?.flow), n(f.shot?.weight), n(f.shot?.gravimetric_flow), n((f.shot as unknown as Record<string, unknown> | undefined)?.temperature ?? sens?.tube), n(sens?.bar_down)]);
+    rows.push([Math.round(f.time / 1000), n(f.shot?.pressure), n(f.shot?.flow), n(f.shot?.weight), n(f.shot?.gravimetric_flow), n(realWater(f) ?? (f.shot as unknown as Record<string, unknown> | undefined)?.temperature ?? sens?.tube), n(sens?.bar_down)]);
     next = Math.floor(f.time / 1000) + 1;
   }
   return `columns: t_s, pressure_bar, flow_ml_s, cup_g, cup_flow_g_s, water_temp_c, bar_down_c\n${rows.map((r) => r.join(",")).join("\n")}`;
@@ -204,7 +209,7 @@ ${OUTLINE[language]}`;
   parts.push(`## This shot\n${shotDigest(current)}`);
   const gaps = dataGaps(current);
   parts.push(`Data gaps: ${gaps.length ? gaps.join("; ") : "none"}`);
-  const profile = profileForAi(current.shot.profile);
+  const profile = profileForAi(current.shot.profile, current.shot.data);
   parts.push(profile ? `## The profile as the machine ran it (JSON)\n${profile}` : "## The profile\nNot recorded with the shot.");
   const trace = traceForAi(current.shot.data ?? []);
   if (trace) parts.push(`## The curve, one row a second\n${trace}`);

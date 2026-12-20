@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { StageCard } from "@/components/stage-card";
+import { ScaleName } from "@/components/machine-temp";
 import { simulateStages, newStage } from "@/lib/profile-builder";
 import type { ProfileBasics, StageConfig } from "@/lib/profile-builder";
 import {
@@ -94,7 +95,7 @@ export function BuildStep({ basics, setBasics, stages, setStages, onBack, onNext
                 className="w-full rounded-lg border border-[var(--ink)]/15 bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50" />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs text-[var(--ink)]/70">Temperature — {basics.temperature}°C</label>
+              <label className="text-xs text-[var(--ink)]/70">Temperature — {basics.temperature}°C<ScaleName /></label>
               <input type="range" min={80} max={100} step={1} value={basics.temperature}
                 onChange={(e) => setBasics({ ...basics, temperature: Number(e.target.value) })}
                 className="w-full h-1 accent-[var(--ink)]" />
