@@ -180,7 +180,7 @@ export interface MachineInfo {
   image_build_channel: string;
   image_version: string;
   manufacturing: boolean;
-  /** Its controller has the two temperature scales (lib/temp-scale.ts); absent on older software */
+  /** Its controller has the newer temperature controls, the two scales among them on some builds (lib/temp-scale.ts); absent on older software */
   temperature_controls_supported?: boolean;
 }
 

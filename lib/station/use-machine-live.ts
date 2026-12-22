@@ -66,8 +66,9 @@ export function useMachineLive({
   const groupTempsRef = useRef<Partial<LiveTemperatures>>({});
   /** This machine's firmware runs the group past the target on purpose (stored heat): no Bar down ready. Seen in its heatings… */
   const [overshoots, setOvershoots] = useState(false);
-  // …and the controllers with the two temperature scales all heat that way
-  const storedHeat = useMachineTemps().supported || overshoots;
+  // …and the controllers with the newer temperature controls all heat that way
+  const temps = useMachineTemps();
+  const storedHeat = temps.supported || !!temps.storedHeat || overshoots;
   const storedHeatRef = useRef(false);
   useEffect(() => { storedHeatRef.current = storedHeat; }, [storedHeat]);
   /** The piston's position (mm), kept only while the machine purges: it changes several times a second */

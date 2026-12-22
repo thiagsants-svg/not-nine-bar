@@ -108,6 +108,24 @@ describe("what the machine says", () => {
     expect(buildShotProfile(lrv2, inScale(today)).temperature).toBe(86);
   });
 
+  it("sends 86 as 86 once the software drops the scales, though \"precise\" is still saved", () => {
+    noteMachineTemps({ ...YES, software_version: "2026-12-18 23:26:53" }, PRECISE, 1);
+    const set = inScale(recipe);
+    expect(buildShotProfile(lrv2, set).temperature).toBe(91.26);
+    // PRECISE: the setting left behind. {}: a machine that never had it
+    for (const left of [PRECISE, CLASSIC, {}]) {
+      const t = noteMachineTemps({ ...YES, software_version: "2026-12-21 20:58:10" }, left, 2);
+      expect(t).toMatchObject({ supported: false, storedHeat: true });
+      expect(toMachine(86)).toBe(86);
+      expect(fromMachine(86)).toBe(86);
+      expect(waterFor(86)).toBe(86);
+    }
+    noteMachineTemps({ ...YES, software_version: "2026-12-21 20:58:10" }, PRECISE, 3);
+    expect(buildShotProfile(lrv2, inScale(set)).temperature).toBe(86);
+    const live = { name: "heating", sensors: { t: 80 }, setpoints: { active: "temperature", temperature: 86 } } as unknown as LiveStatus;
+    expect(inRealDegrees(live, {})).toBe(live);
+  });
+
   it("switching the dial changes the number, not the water", () => {
     noteMachineTemps(YES, CLASSIC, 1);
     const set = inScale({ ...recipe, temperature: 94 });

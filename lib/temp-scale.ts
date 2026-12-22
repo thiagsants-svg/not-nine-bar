@@ -10,6 +10,10 @@
  * the number the dial would store. 86 here on Precise makes the same profile as
  * 86.0 set on the dial. A controller without scales takes the number as it is.
  *
+ * Software built from SCALES_GONE on dropped them: a temperature is the water's
+ * real one again, 86 is 86. It still reports the other temperature controls, and
+ * a "precise" saved before stays in its settings, so only its date tells.
+ *
  * What the machine last said is kept on this device, for the pages that show
  * past shots and profiles.
  */
@@ -54,6 +58,8 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 export interface MachineTemps {
   /** Its controller has the two scales: the profiles it runs carry Classic numbers */
   supported: boolean;
+  /** Its controller heats the newer way, with the group past the target on purpose. Every one with scales does, and so do those that dropped them */
+  storedHeat?: boolean;
   /** The scale of the numbers on screen: the dial's Temperature mode. Undefined until the machine is read */
   scale?: TempScale;
   /** ms: when its scales were first seen from this device */
@@ -64,6 +70,9 @@ export interface MachineTemps {
 
 /** The machine wasn't read yet: every number stays as it is */
 export const UNREAD: MachineTemps = { supported: false };
+
+/** `software_version` ("2026-12-18 23:26:53") from which the two scales are gone. No build with scales is newer, and none without them older */
+const SCALES_GONE = "2026-12-20";
 
 const KEY = "metbarista_temp_scale";
 const listeners = new Set<() => void>();
@@ -92,13 +101,14 @@ export function onMachineTemps(l: () => void): () => void {
 
 /** Keeps what the machine says now (GET /machine and GET /settings); without its settings, the scale stands */
 export function noteMachineTemps(
-  info: Pick<MachineInfo, "temperature_controls_supported">, settings: Pick<MachineSettings, "temperature_scale"> | null, now = Date.now(),
+  info: Pick<MachineInfo, "temperature_controls_supported"> & { software_version?: string | null }, settings: Pick<MachineSettings, "temperature_scale"> | null, now = Date.now(),
 ): MachineTemps {
   const was = machineTemps();
-  const supported = info.temperature_controls_supported === true;
+  const storedHeat = info.temperature_controls_supported === true;
+  const supported = storedHeat && !((info.software_version ?? "") >= SCALES_GONE);
   const scale: TempScale | undefined = settings ? (settings.temperature_scale === "precise" ? "precise" : "classic") : was.scale;
   const temps: MachineTemps = {
-    supported, scale,
+    supported, storedHeat, scale,
     since: was.since ?? (supported ? now : undefined),
     before: supported ? was.before ?? scale : scale,
   };
