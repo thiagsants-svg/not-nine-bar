@@ -13,13 +13,13 @@ import { ProfilePicker } from "@/components/profile-picker";
 import { WheelPicker } from "@/components/wheel-picker";
 import {
   type GrinderFields, type Recipe, RATIO_PRESETS, beverageWeight, formatRatio, maxYieldFor, overCapacity,
-  GRINDER_DEFAULTS, isMotto80, profilePatch, profileTemp, recentGrinders,
+  GRINDER_DEFAULTS, grindText, isMotto80, profilePatch, profileTemp, recentGrinders,
 } from "@/lib/recipe";
 import { scaleName } from "@/lib/temp-scale";
 import { useMachineTemps } from "@/lib/use-machine-temps";
 import type { LinkState } from "@/lib/motto80";
 import { activeBeans } from "@/lib/coffees";
-import { CoffeeSheet } from "@/components/coffee-sheet";
+import { CoffeeSheet, PickSheet } from "@/components/coffee-sheet";
 import type { Profile } from "@/lib/types";
 
 /** Wheel values: dose 5–30 g in 0.5 steps, temperature 70–100 °C in 1 °C steps */
@@ -54,7 +54,16 @@ export function RecipePanel({
   const [wheel, setWheel] = useState<"dose" | "ratio" | "temperature" | null>(null);
   /** Full list of recent coffees (the keyboard's suggestions only show matches) */
   const [beansOpen, setBeansOpen] = useState(false);
+  const [grindersOpen, setGrindersOpen] = useState(false);
   const motto = isMotto80(recipe.grinder);
+  function setGrinder(name: string) {
+    // One used before: bring back its last settings
+    const hit = grinders.find((g) => g.grinder?.toLowerCase() === name.trim().toLowerCase());
+    const clear = { grindUm: undefined, grindSetting: undefined, feed: undefined, rpm: undefined };
+    // A new grinder of the other kind starts empty (no Motto 80 rpm on a Niche)
+    const switching = isMotto80(recipe.grinder) !== isMotto80(name);
+    onChange(hit ? { ...clear, ...hit } : switching ? { ...clear, grinder: name } : { grinder: name });
+  }
   const temps = useMachineTemps();
   // The temperature the profile was designed for, shown when the recipe runs it at another
   const designed = base ? profileTemp(base, temps) : null;
@@ -109,8 +118,8 @@ export function RecipePanel({
         ))}
       </div>
       {/* Beans and grinder: sent with the shot, so they show in shot history */}
-      <div className={`grid gap-2 ${motto ? "grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"} side:grid-cols-[minmax(0,1fr)_auto]`}>
-        <div className="relative flex min-w-0 gap-1.5 side:col-span-2">
+      <div className={`grid gap-2 ${motto ? "grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto] snug:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] snug:grid-cols-2"} roomy:grid-cols-[minmax(0,1fr)_auto] side:grid-cols-[minmax(0,1fr)_auto]!`}>
+        <div className="relative flex min-w-0 gap-1.5 roomy:col-span-2 side:col-span-2">
         <label className="flex h-14 landscape:h-12 side:h-11 min-w-0 flex-col justify-center rounded-md border border-[var(--ink)]/20 px-2.5 flex-1">
         <span className="text-xs font-semibold uppercase leading-none tracking-wider text-[var(--ink)]/70">Coffee</span>
         <input value={recipe.coffee ?? ""} disabled={!editable} placeholder="Type or pick the beans" list="recent-beans"
@@ -138,22 +147,27 @@ export function RecipePanel({
             onPick={(b) => { onChange({ coffee: b }); onPickCoffee(b); }} />
         )}
         </div>
-        <label className="flex h-14 landscape:h-12 side:h-11 min-w-0 flex-col justify-center rounded-md border border-[var(--ink)]/20 px-2.5">
+        <div className={`flex h-14 landscape:h-12 side:h-11 min-w-0 rounded-md border border-[var(--ink)]/20 ${motto ? "" : "roomy:col-span-2 side:col-span-2"}`}>
+        <label className="flex min-w-0 flex-1 flex-col justify-center pl-2.5">
         <span className="text-xs font-semibold uppercase leading-none tracking-wider text-[var(--ink)]/70">Grinder</span>
         <input value={recipe.grinder ?? GRINDER_DEFAULTS.grinder} disabled={!editable} placeholder="Grinder"
-          list="recent-grinders" onFocus={() => setGrinders(recentGrinders())}
-          onChange={(e) => {
-            const v = e.target.value;
-            // Picked from the list: bring back that grinder's last settings
-            const hit = grinders.find((g) => g.grinder?.toLowerCase() === v.trim().toLowerCase());
-            const clear = { grindUm: undefined, grindSetting: undefined, feed: undefined, rpm: undefined };
-            // A new grinder of the other kind starts empty (no Motto 80 rpm on a Niche)
-            const switching = isMotto80(recipe.grinder) !== isMotto80(v);
-            onChange(hit ? { ...clear, ...hit } : switching ? { ...clear, grinder: v } : { grinder: v });
-          }} aria-label="Grinder"
+          onFocus={(e) => { setGrinders(recentGrinders()); e.currentTarget.select(); }}
+          onChange={(e) => setGrinder(e.target.value)} aria-label="Grinder"
           className="w-full min-w-0 bg-transparent text-base font-semibold text-[var(--ink)] tabular-nums outline-none placeholder:text-[var(--ink)]/45 disabled:opacity-60 truncate" />
         </label>
-        <datalist id="recent-grinders">{grinders.map((g) => <option key={g.grinder} value={g.grinder} />)}</datalist>
+        {/* Every grinder used, whatever the field says (the browser's own list only shows names like it) */}
+        <button type="button" disabled={!editable} aria-label="Recent grinders" title="Recent grinders"
+          onClick={() => { setGrinders(recentGrinders()); setGrindersOpen(true); }}
+          className="flex w-11 shrink-0 items-center justify-center text-[var(--ink)]/80 active:scale-95 disabled:opacity-30">
+          <ChevronDown className="h-5 w-5" />
+        </button>
+        </div>
+        {grindersOpen && (
+          <PickSheet title="Recent grinders" items={grinders.map((g) => g.grinder ?? "").filter(Boolean)}
+            labels={Object.fromEntries(grinders.map((g) => [g.grinder ?? "", grindText(g)]))}
+            current={recipe.grinder ?? GRINDER_DEFAULTS.grinder} onPick={setGrinder} onClose={() => setGrindersOpen(false)}
+            empty="No grinders yet: type one and brew" />
+        )}
         {/* Bluetooth link to the Motto 80 (read only): on = fields follow the grinder; off frees it for the BOOKOO app */}
         {motto && <button type="button" onClick={onToggleGrinder}
           aria-label={grinderLink === "on" ? "Disconnect grinder" : grinderLink === "lost" ? "Reconnect grinder" : "Connect grinder"}

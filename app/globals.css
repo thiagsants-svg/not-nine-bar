@@ -12,6 +12,18 @@
 
 /* The Station's side layout (data-side on its root): a phone on its side, or a tablet on its side showing a shot */
 @custom-variant side (&:where([data-side] *));
+/* A tablet lying down with height for one more row in the Station's recipe */
+@custom-variant roomy {
+  @media (orientation: landscape) and (min-height: 740px) {
+    @slot;
+  }
+}
+/* …and without it */
+@custom-variant snug {
+  @media (orientation: landscape) and (max-height: 739.98px) {
+    @slot;
+  }
+}
 
 /* Safe area padding for iPhone notch/home bar */
 @layer utilities {
