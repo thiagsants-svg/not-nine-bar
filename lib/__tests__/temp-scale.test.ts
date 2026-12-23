@@ -126,6 +126,22 @@ describe("what the machine says", () => {
     expect(inRealDegrees(live, {})).toBe(live);
   });
 
+  it("keeps every number and shows no scale once they're gone, even if the old setting changes or goes away", () => {
+    const GONE = { ...YES, software_version: "2026-12-21 21:10:06" };
+    for (const from of [PRECISE, CLASSIC]) {
+      store.clear();
+      noteMachineTemps({ ...YES, software_version: "2026-12-18 23:26:53" }, from, 1);
+      const set = inScale(recipe);
+      for (const left of [from, {}, CLASSIC, PRECISE, null]) {
+        noteMachineTemps(GONE, left, 2);
+        expect(inScale(set)).toBe(set);
+        expect(inScale(recipe).temperature).toBe(86);
+        expect(buildShotProfile(lrv2, inScale(set)).temperature).toBe(86);
+        expect(scaleName(machineTemps())).toBeNull();
+      }
+    }
+  });
+
   it("switching the dial changes the number, not the water", () => {
     noteMachineTemps(YES, CLASSIC, 1);
     const set = inScale({ ...recipe, temperature: 94 });

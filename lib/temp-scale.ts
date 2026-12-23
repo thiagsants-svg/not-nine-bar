@@ -106,7 +106,9 @@ export function noteMachineTemps(
   const was = machineTemps();
   const storedHeat = info.temperature_controls_supported === true;
   const supported = storedHeat && !((info.software_version ?? "") >= SCALES_GONE);
-  const scale: TempScale | undefined = settings ? (settings.temperature_scale === "precise" ? "precise" : "classic") : was.scale;
+  // Scales gone: the numbers stay as they were set, whatever the setting left behind says (or if it goes away)
+  const gone = storedHeat && !supported;
+  const scale: TempScale | undefined = gone ? was.scale ?? "precise" : settings ? (settings.temperature_scale === "precise" ? "precise" : "classic") : was.scale;
   const temps: MachineTemps = {
     supported, storedHeat, scale,
     since: was.since ?? (supported ? now : undefined),
@@ -139,6 +141,7 @@ export function waterFor(carried: number, t: Pick<MachineTemps, "supported"> = m
 
 /** The scale's name, to say what a number means; null on a machine that doesn't have them */
 export function scaleName(t: MachineTemps): "Precise" | "Classic" | null {
+  if (t.storedHeat && !t.supported) return null; // dropped: there's only one temperature
   return t.scale === "precise" ? "Precise" : t.supported ? "Classic" : null;
 }
 
