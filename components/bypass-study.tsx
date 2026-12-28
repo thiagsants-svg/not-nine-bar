@@ -15,9 +15,15 @@ import { formatRatio } from "@/lib/recipe";
 export const LONG_BLACK_WATER = 3;
 
 export function studyMax(filter: boolean, drink: number, tds: number, target: BrewTarget): number {
-  if (!filter) return Math.max(10, Math.round(drink * 8));
+  // Up to an americano, and never past what still tastes like coffee (0.8 %): a moka gets there with little water
+  if (!filter) return Math.max(10, Math.round(Math.min(drink * 8, waterFor(tds, drink, 0.8))));
   const mid = (target.tds[0] + target.tds[1]) / 2;
   return Math.max(20, Math.round((drink * 0.35) / 5) * 5, Math.ceil(waterFor(tds, drink, mid) / 5) * 5);
+}
+
+/** Where espresso's study opens: a long black, or filter strength when that comes first (moka, short AeroPress) */
+export function studyStart(drink: number, tds: number): number {
+  return Math.round(Math.min(drink * LONG_BLACK_WATER, waterFor(tds, drink, (FILTER_TARGET.tds[0] + FILTER_TARGET.tds[1]) / 2)));
 }
 
 export function BypassControls({ filter, shot, drink, dose, target, added, max, onChange }: {
@@ -46,7 +52,9 @@ export function BypassControls({ filter, shot, drink, dose, target, added, max, 
     <div className="mt-1 grid gap-1.5 rounded-md bg-[var(--ink)]/[0.05] p-2 text-sm">
       {!filter && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" className={chip} onClick={() => onChange(Math.round(drink * LONG_BLACK_WATER))}>Long black</button>
+          {waterFor(shot.tds, drink, filterMid) > drink * LONG_BLACK_WATER && (
+            <button type="button" className={chip} onClick={() => onChange(Math.round(drink * LONG_BLACK_WATER))}>Long black</button>
+          )}
           <button type="button" className={chip} onClick={() => onChange(Math.round(waterFor(shot.tds, drink, filterMid)))}>Americano</button>
           <label className="ml-auto flex items-center gap-1.5">Water
             <input type="number" inputMode="numeric" min={0} max={max} value={added} aria-label="Water added (g)"

@@ -19,7 +19,7 @@
 
 import { useId, useState } from "react";
 import { FILTER_TARGET, TARGETS, dilutedTds, tdsBeforeBypass, type BrewTarget } from "@/lib/brew-control";
-import { BypassControls, LONG_BLACK_WATER, studyMax } from "@/components/bypass-study";
+import { BypassControls, studyMax, studyStart } from "@/components/bypass-study";
 import { formatRatio } from "@/lib/recipe";
 
 export interface BrewPoint { tds: number; ey: number }
@@ -223,7 +223,7 @@ export function BrewChart({ shot, past = [], target, ratio, filter = false, bypa
 
     </svg>
     {canStudy && (added == null ? (
-      <button type="button" onClick={() => setAdded(filter ? (toMid != null && toMid > 0 ? toMid : Math.round(maxAdd / 5)) : Math.round(bypass!.drink * LONG_BLACK_WATER))}
+      <button type="button" onClick={() => setAdded(filter ? (toMid != null && toMid > 0 ? toMid : Math.round(maxAdd / 5)) : studyStart(bypass!.drink, shot!.tds))}
         className="mt-1 min-h-11 rounded-md border border-[var(--ink)]/20 px-3 text-sm font-semibold text-[var(--ink)]/80">
         {filter ? "What if I add water? (bypass)" : "What if I add water? (americano)"}
       </button>

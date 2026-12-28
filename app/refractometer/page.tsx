@@ -176,7 +176,9 @@ export default function RefractometerPage() {
 
         {ey != null && tds && ratio && !odd && <>
           <div className="sm:max-w-md">
-            <BrewChart filter={filter} target={targetOf(ratio)} shot={{ tds, ey }} past={past} />
+            <BrewChart filter={filter} target={targetOf(ratio)} shot={{ tds, ey }} past={past}
+              // Water added in thought; immersion's number is the water used, not what's in the cup
+              bypass={d && y && !immersion ? { drink: y, dose: d } : undefined} />
           </div>
           {filter && !immersion && (
             <BrewReadingNote point={{ tds, ey }} target={targetOf(ratio)} drink={y} previous={past[0] ?? null} face={face ?? null} />
