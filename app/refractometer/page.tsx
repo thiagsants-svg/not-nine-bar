@@ -2,8 +2,8 @@
 
 /**
  * Refractometer away from the machine: dose, yield and TDS (typed, or read
- * from a DiFluid R2 over Bluetooth) give the extraction at once, for espresso,
- * filter and more. Saving it, with the coffee, is optional. Works with no
+ * from a DiFluid R2 over Bluetooth) give the extraction at once; the ratio
+ * tells espresso from filter. Saving it, with the coffee, is optional. Works with no
  * internet once opened (public/refractometer-sw.js). See lib/tds-log.ts.
  */
 
@@ -17,8 +17,8 @@ import { activeBeans } from "@/lib/coffees";
 import { formatRatio, rememberBeans } from "@/lib/recipe";
 import { useDifluid } from "@/lib/station/use-difluid";
 import {
-  METHODS, deleteReading, filterLike, loadReadings, newStamp, oddReading, readNumber, sameCoffeeReadings, saveReading, targetOf,
-  verdict, yieldOf, type BrewMethod, type TdsReading,
+  deleteReading, loadReadings, newStamp, oddReading, readNumber, readingLabel, sameCoffeeReadings, saveReading, styleOf, targetOf,
+  verdict, yieldOf, type TdsReading,
 } from "@/lib/tds-log";
 
 const input = "w-full min-h-11 rounded-md border border-[var(--ink)]/25 bg-transparent px-3 py-2 text-base";
@@ -31,9 +31,9 @@ const ratioOf = (r: { dose: number; drink: number }) => r.drink / r.dose;
 const when = (ms: number) => new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 export default function RefractometerPage() {
-  const [method, setMethod] = useState<BrewMethod>("espresso");
   const [dose, setDose] = useState("");
   const [drink, setDrink] = useState("");
+  const [immersion, setImmersion] = useState(false);
   const [tdsText, setTds] = useState("");
   const [coffee, setCoffee] = useState("");
   const [grind, setGrind] = useState("");
@@ -56,7 +56,7 @@ export default function RefractometerPage() {
     /* eslint-disable react-hooks/set-state-in-effect */
     setList(all);
     setBeans(activeBeans());
-    if (all[0]) { setMethod(all[0].method); setDose(String(all[0].dose)); }
+    if (all[0]) { setImmersion(!!all[0].immersion); setDose(String(all[0].dose)); }
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
   useEffect(() => {
@@ -79,27 +79,21 @@ export default function RefractometerPage() {
     return () => sw.removeEventListener("message", onMessage);
   }, []);
 
-  const m = METHODS[method];
+  const liquid = immersion ? "Water" : "Yield";
   const d = readNumber(dose), y = readNumber(drink), tds = readNumber(tdsText);
   const ratio = d && y ? y / d : null;
   const ey = yieldOf(tds, y, d);
   const odd = ey != null && oddReading(ey);
-  const filter = filterLike(method, ratio);
-  const past = sameCoffeeReadings(list, coffee, method, editing?.at, editing?.id).slice(0, 6);
+  const filter = ratio != null && styleOf(ratio) === "filter";
+  const past = d && y ? sameCoffeeReadings(list, coffee, { dose: d, drink: y, immersion }, editing?.at, editing?.id).slice(0, 6) : [];
 
-  const pickMethod = (next: BrewMethod) => {
-    if (next === method) return;
-    setMethod(next); setSaved(false);
-    // Another brew, another dose: the last one used with it
-    if (!editing) { setDose(String(list.find((r) => r.method === next)?.dose ?? "")); setDrink(""); setTds(""); }
-  };
-  /** Ready for the next cup: the method, dose, coffee and grind stay */
+  /** Ready for the next cup: the dose, coffee and grind stay */
   const clear = () => { setEditing(null); setDrink(""); setTds(""); setNotes(""); setFace(undefined); setError(null); };
   const save = () => {
     if (!d || !y || !tds || ey == null) return;
     try {
       setList(saveReading({
-        ...(editing ? { id: editing.id, at: editing.at } : newStamp()), method, dose: d, drink: y, tds, ey,
+        ...(editing ? { id: editing.id, at: editing.at } : newStamp()), dose: d, drink: y, tds, ey, ...(immersion ? { immersion } : {}),
         ...(coffee.trim() ? { coffee: coffee.trim() } : {}), ...(grind.trim() ? { grind: grind.trim() } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}), ...(face ? { face } : {}),
       }));
@@ -111,7 +105,7 @@ export default function RefractometerPage() {
   };
   const open = (r: TdsReading) => {
     setEditing(r); setSaved(false); setError(null);
-    setMethod(r.method); setDose(String(r.dose)); setDrink(String(r.drink)); setTds(r.tds.toFixed(2));
+    setImmersion(!!r.immersion); setDose(String(r.dose)); setDrink(String(r.drink)); setTds(r.tds.toFixed(2));
     setCoffee(r.coffee ?? ""); setGrind(r.grind ?? ""); setNotes(r.notes ?? ""); setFace(r.face);
     top.current?.scrollIntoView({ block: "end" });
   };
@@ -135,15 +129,6 @@ export default function RefractometerPage() {
     <div className="grid gap-4 pt-1 lg:grid-cols-2 lg:items-start lg:gap-8">
       <div className="grid gap-3">
         <div ref={top} />
-        <div role="radiogroup" aria-label="Brew" className="grid grid-cols-5 overflow-hidden rounded-lg border border-[var(--ink)]/25">
-          {(Object.keys(METHODS) as BrewMethod[]).map((k) => (
-            <button key={k} role="radio" aria-checked={k === method} onClick={() => pickMethod(k)}
-              className={`min-h-11 min-w-0 text-xs font-semibold sm:text-sm ${k === method ? "bg-[var(--ink)] text-[var(--paper)]" : "text-[var(--ink)]/80"}`}>
-              {METHODS[k].label}
-            </button>
-          ))}
-        </div>
-
         {editing && (
           <div className="flex items-center justify-between gap-2 rounded-md bg-[var(--ink)]/[0.06] py-1 pl-3 text-sm">
             Editing the reading of {when(editing.at)}
@@ -152,11 +137,15 @@ export default function RefractometerPage() {
         )}
 
         <div className="grid grid-cols-3 gap-2">
-          {big("Dose", "g", dose, setDose, m.dose)}
-          {big(m.liquid, "g", drink, setDrink, m.drink)}
-          {big("TDS", "%", tdsText, setTds, m.tds)}
+          {big("Dose", "g", dose, setDose, "18")}
+          {big(liquid, "g", drink, setDrink, "36")}
+          {big("TDS", "%", tdsText, setTds, "9.50")}
         </div>
-        {m.hint && <p className="text-sm text-[var(--ink)]/70">{m.hint}</p>}
+        <label className="flex min-h-11 items-center gap-3 text-sm">
+          <input type="checkbox" className="h-5 w-5 shrink-0" checked={immersion} onChange={(e) => { setImmersion(e.target.checked); setSaved(false); }} />
+          <span>Immersion <span className="text-[var(--ink)]/70">{immersion ? "· enter all the water used, not only what you pour out" : "(French press, cupping, cold brew)"}</span></span>
+        </label>
+        {filter && !immersion && <p className="text-sm text-[var(--ink)]/70">Yield is the coffee in the cup, not the water poured.</p>}
 
         {bluetooth ? (
           <button className={`${ghost} w-full`} onClick={() => { setError(null); difluidTap(); }} disabled={difluid === "connecting" || measuring}>
@@ -181,16 +170,16 @@ export default function RefractometerPage() {
             <p className="text-right text-xl font-bold tabular-nums">{ratio ? formatRatio(ratio) : "—"}<span className="block text-xs font-normal text-[var(--ink)]/70">ratio</span></p>
           </div>
           <p className={`mt-2 text-base font-semibold ${odd ? "text-[var(--warn)]" : ""}`}>
-            {ey != null && tds && ratio ? verdict(method, tds, ey, ratio) : `Fill in dose, ${m.liquid.toLowerCase()} and TDS.`}
+            {ey != null && tds && ratio ? verdict(tds, ey, ratio) : `Fill in dose, ${liquid.toLowerCase()} and TDS.`}
           </p>
         </section>
 
-        {ey != null && tds && !odd && <>
+        {ey != null && tds && ratio && !odd && <>
           <div className="sm:max-w-md">
-            <BrewChart filter={filter} target={targetOf(method, ratio)} shot={{ tds, ey }} past={past} />
+            <BrewChart filter={filter} target={targetOf(ratio)} shot={{ tds, ey }} past={past} />
           </div>
-          {method === "filter" && filter && (
-            <BrewReadingNote point={{ tds, ey }} target={targetOf(method, ratio)} drink={y} previous={past[0] ?? null} face={face ?? null} />
+          {filter && !immersion && (
+            <BrewReadingNote point={{ tds, ey }} target={targetOf(ratio)} drink={y} previous={past[0] ?? null} face={face ?? null} />
           )}
         </>}
 
@@ -221,11 +210,11 @@ export default function RefractometerPage() {
           <div key={r.id} className={`flex items-stretch rounded-lg border ${editing?.id === r.id ? "border-[var(--primary)]" : "border-[var(--ink)]/15"}`}>
             <button className="min-w-0 flex-1 p-3 text-left" onClick={() => open(r)}>
               <span className="flex items-baseline justify-between gap-2">
-                <span className="truncate font-semibold">{r.coffee ?? METHODS[r.method].label}</span>
+                <span className="truncate font-semibold">{r.coffee ?? readingLabel(r)}</span>
                 <span className="shrink-0 font-bold tabular-nums">EY {r.ey.toFixed(1)}%</span>
               </span>
               <span className="block text-sm tabular-nums text-[var(--ink)]/75">
-                {r.coffee ? `${METHODS[r.method].label} · ` : ""}{r.dose} g → {r.drink} g ({formatRatio(ratioOf(r))}) · TDS {r.tds.toFixed(2)}%
+                {r.coffee ? `${readingLabel(r)} · ` : ""}{r.dose} g → {r.drink} g ({formatRatio(ratioOf(r))}) · TDS {r.tds.toFixed(2)}%
               </span>
               <span className="flex items-center gap-1.5 text-sm text-[var(--ink)]/60">
                 {when(r.at)}{r.grind ? ` · grind ${r.grind}` : ""}

@@ -9,30 +9,29 @@ import { coffeeKey, extractionYield } from "./recipe";
 
 const KEY = "metbarista_tds_log";
 
-export type BrewMethod = "espresso" | "filter" | "aeropress" | "moka" | "immersion";
+/**
+ * What was brewed, told by the ratio: nobody has to pick it. Immersion (French
+ * press, cupping, cold brew) can't be told: all the water has the same
+ * strength, the part the grounds keep included, so its extraction counts on
+ * all the water used instead of what's in the cup.
+ */
+export type BrewStyle = "espresso" | "concentrate" | "filter";
 
-export const METHODS: Record<BrewMethod, {
-  label: string;
-  /** What the second number is */
-  liquid: string;
-  hint: string;
-  dose: string; drink: string; tds: string;
-}> = {
-  espresso: { label: "Espresso", liquid: "Yield", hint: "", dose: "18", drink: "36", tds: "9.50" },
-  filter: { label: "Filter", liquid: "Yield", hint: "Yield is the coffee in the server, not the water poured.", dose: "15", drink: "215", tds: "1.35" },
-  aeropress: { label: "AeroPress", liquid: "Yield", hint: "Yield is the coffee in the cup, not the water poured.", dose: "15", drink: "200", tds: "1.35" },
-  moka: { label: "Moka", liquid: "Yield", hint: "Yield is the coffee that came up, not the water in the base.", dose: "15", drink: "100", tds: "3.50" },
-  // All the water has the same strength, the part the grounds keep included: the extraction counts on all of it
-  immersion: { label: "Immersion", liquid: "Water", hint: "French press, cupping, cold brew: all the water used, not only what you pour out.", dose: "30", drink: "500", tds: "1.35" },
-};
+export const STYLE_LABEL: Record<BrewStyle, string> = { espresso: "Espresso", concentrate: "Concentrate", filter: "Filter" };
+
+/** Up to 1:4 espresso; from 1:9 filter; between them moka, a short AeroPress… */
+export function styleOf(ratio: number): BrewStyle {
+  return ratio <= 4 ? "espresso" : ratio < 9 ? "concentrate" : "filter";
+}
 
 export interface TdsReading {
   id: string;
   /** ms */
   at: number;
-  method: BrewMethod;
+  /** drink is all the water used */
+  immersion?: boolean;
   dose: number;
-  /** g in the cup (immersion: g of water used) */
+  /** g in the cup */
   drink: number;
   tds: number;
   ey: number;
@@ -48,25 +47,21 @@ export function readNumber(text: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/** Filter strength (the filter chart and its target); a concentrate is read on its ratio's line instead */
-export function filterLike(method: BrewMethod, ratio: number | null): boolean {
-  return method !== "espresso" && method !== "moka" && (ratio == null || ratio >= 9);
-}
-
-export function targetOf(method: BrewMethod, ratio: number | null): BrewTarget {
-  if (filterLike(method, ratio)) return FILTER_TARGET;
-  if (method === "espresso") return targetFor(ratio ?? undefined);
-  return { ...targetFor(ratio ?? undefined, FILTER_TARGET.ey), name: METHODS[method].label };
+export function targetOf(ratio: number): BrewTarget {
+  const style = styleOf(ratio);
+  if (style === "filter") return FILTER_TARGET;
+  if (style === "espresso") return targetFor(ratio);
+  return { ...targetFor(ratio, FILTER_TARGET.ey), name: STYLE_LABEL.concentrate };
 }
 
 /** Outside what coffee can give: a number typed wrong, most likely */
 export const oddReading = (ey: number) => ey > 30 || ey < 8;
 
-export function verdict(method: BrewMethod, tds: number, ey: number, ratio: number): string {
+export function verdict(tds: number, ey: number, ratio: number): string {
   if (oddReading(ey)) return "Check the numbers: coffee rarely lands there";
-  const [lo, hi] = method === "espresso" ? ESPRESSO_EY : FILTER_TARGET.ey;
+  const [lo, hi] = styleOf(ratio) === "espresso" ? ESPRESSO_EY : FILTER_TARGET.ey;
   const across = ey < lo ? "Under-extracted" : ey > hi ? "Over-extracted" : "Extraction in range";
-  if (!filterLike(method, ratio)) return across;
+  if (styleOf(ratio) !== "filter") return across;
   const [weak, strong] = FILTER_TARGET.tds;
   return `${across} · ${tds < weak ? "weak" : tds > strong ? "strong" : "strength in range"}`;
 }
@@ -76,17 +71,24 @@ export function yieldOf(tds: number | null, drink: number | null, dose: number |
   return tds && drink && dose ? extractionYield(tds, drink, dose) : null;
 }
 
-/** Readings of the same coffee brewed the same way, newest first (without `id`) */
-export function sameCoffeeReadings(list: TdsReading[], coffee: string, method: BrewMethod, before = Infinity, id?: string): TdsReading[] {
+const kind = (r: Pick<TdsReading, "dose" | "drink" | "immersion">) => (r.immersion ? "immersion" : styleOf(r.drink / r.dose));
+
+/** What a saved reading was: "Espresso", "Filter", "Immersion"… */
+export const readingLabel = (r: TdsReading) => (r.immersion ? "Immersion" : STYLE_LABEL[styleOf(r.drink / r.dose)]);
+
+/** Readings of the same coffee brewed the same way as `now`, newest first (without `id`) */
+export function sameCoffeeReadings(list: TdsReading[], coffee: string, now: Pick<TdsReading, "dose" | "drink" | "immersion">, before = Infinity, id?: string): TdsReading[] {
   const key = coffeeKey(coffee);
-  return key ? list.filter((r) => r.id !== id && r.at < before && r.method === method && !!r.coffee && coffeeKey(r.coffee) === key) : [];
+  return key ? list.filter((r) => r.id !== id && r.at < before && kind(r) === kind(now) && !!r.coffee && coffeeKey(r.coffee) === key) : [];
 }
 
 export function loadReadings(): TdsReading[] {
   if (typeof window === "undefined") return [];
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? "[]") as TdsReading[];
-    return Array.isArray(v) ? v.filter((r) => r && METHODS[r.method]).sort((a, b) => b.at - a.at) : [];
+    const v = JSON.parse(localStorage.getItem(KEY) ?? "[]") as (TdsReading & { method?: string })[];
+    // The page's first version saved the method picked
+    return Array.isArray(v) ? v.filter((r) => r && r.dose > 0 && r.drink > 0 && r.tds > 0)
+      .map(({ method, ...r }) => (method === "immersion" ? { ...r, immersion: true } : r)).sort((a, b) => b.at - a.at) : [];
   } catch { return []; }
 }
 
