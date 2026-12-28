@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, SlidersHorizontal, Coffee, Droplet, GlassWater, History, Info, Layers, Loader2, Menu, ScrollText, Tablet, Target, Users, X } from "lucide-react";
+import { BookOpen, SlidersHorizontal, Coffee, Droplet, GlassWater, History, Info, Layers, Loader2, Menu, ScrollText, Tablet, Target, TestTube, Users, X } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { getMachineInfo } from "@/lib/machine-api";
 import { getSavedIp } from "@/lib/connection-store";
@@ -37,6 +37,7 @@ export const MENU: { title: string; pages: PageLink[] }[] = [
   { title: "Coffee, water and setup", pages: [
     { href: "/coffees", label: "Coffees", icon: Coffee },
     { href: "/water", label: "Water", icon: GlassWater },
+    { href: "/refractometer", label: "TDS", icon: TestTube },
     { href: "/bluetooth", label: "Setup", icon: SlidersHorizontal },
     { href: "/community", label: "Community", icon: Users },
     { href: "/?about", label: "About", icon: Info },

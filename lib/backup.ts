@@ -109,6 +109,7 @@ export function backupSummary(b: Backup): string {
     [count(d.metbarista_recent_grinders), "grinder", "grinders"],
     [count(d.metbarista_shot_log), "shot record", "shot records"],
     [count(d.metbarista_shot_notes), "shot note", "shot notes"],
+    [count(d.metbarista_tds_log), "refractometer reading", "refractometer readings"],
     [count(d.metbarista_next_plans), "next-shot plan", "next-shot plans"],
   ] as const;
   const text = parts.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
